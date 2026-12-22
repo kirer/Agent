@@ -37,7 +37,7 @@ interface TaskDao {
     suspend fun getTask(jobId: String): TaskEntity?
 
     @Query(
-        "SELECT * FROM tasks WHERE status IN " +
+        "SELECT * FROM tasks WHERE parent_job_id IS NULL AND status IN " +
             "('QUEUED','RUNNING','WAITING_RESOURCE','WAITING_USER','PAUSED_BY_USER'," +
             "'CHECKPOINTED','RECOVERING','NEEDS_RECONCILIATION') " +
             "ORDER BY created_at ASC LIMIT 1",
@@ -45,14 +45,14 @@ interface TaskDao {
     suspend fun getActiveTask(): TaskEntity?
 
     @Query(
-        "SELECT * FROM tasks WHERE status IN " +
+        "SELECT * FROM tasks WHERE parent_job_id IS NULL AND status IN " +
             "('QUEUED','RUNNING','WAITING_RESOURCE','WAITING_USER','PAUSED_BY_USER'," +
             "'CHECKPOINTED','RECOVERING','NEEDS_RECONCILIATION') " +
             "ORDER BY created_at ASC",
     )
     suspend fun getActiveTasks(): List<TaskEntity>
 
-    @Query("SELECT * FROM tasks WHERE status IN ('RUNNING','RECOVERING') ORDER BY created_at ASC")
+    @Query("SELECT * FROM tasks WHERE parent_job_id IS NULL AND status IN ('RUNNING','RECOVERING') ORDER BY created_at ASC")
     suspend fun getRunningTasks(): List<TaskEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -64,8 +64,14 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEvent(event: TaskEventEntity)
 
-    @Query("SELECT COUNT(DISTINCT job_id) FROM task_events WHERE event_type = 'PRODUCT_RESULT'")
-    suspend fun productResults(): Int
+    @Query("SELECT COUNT(DISTINCT job_id) FROM task_events WHERE event_type = :event")
+    suspend fun countResults(event: String): Int
+
+    @Query("SELECT * FROM tasks WHERE parent_job_id = :id")
+    suspend fun children(id: String): List<TaskEntity>
+
+    @Query("SELECT goal FROM tasks WHERE parent_job_id IS NULL AND status='SUCCEEDED' ORDER BY created_at DESC LIMIT 3")
+    suspend fun recentGoals(): List<String>
 
     @Query("SELECT * FROM task_events WHERE job_id = :jobId ORDER BY sequence ASC")
     suspend fun getEvents(jobId: String): List<TaskEventEntity>
@@ -103,6 +109,9 @@ interface ModelCallDao {
 
 @Dao
 interface ApprovalDao {
+    @Query("SELECT * FROM action_executions WHERE dispatch_state = 'DISPATCHED_UNKNOWN'")
+    suspend fun unknown(): List<ActionExecutionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertApproval(approval: PendingApprovalEntity)
 

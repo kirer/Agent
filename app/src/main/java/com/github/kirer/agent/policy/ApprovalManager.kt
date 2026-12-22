@@ -125,7 +125,7 @@ class ApprovalManager(
         if (execution.dispatchState != DispatchState.PREPARED) {
             return ApprovalOutcome.Rejected("动作状态不允许批准")
         }
-        val currentHash = ApprovalCanonicalizer.hash(payloadFrom(execution, approval.policyVersion))
+        val currentHash = ApprovalCanonicalizer.hash(payloadFrom(execution, POLICY_VERSION))
         if (currentHash != approval.canonicalPayloadHash) {
             repository.upsertAction(
                 execution.copy(
@@ -136,7 +136,7 @@ class ApprovalManager(
             )
             return ApprovalOutcome.Rejected("审批内容已变化，旧审批失效")
         }
-        repository.upsertApproval(approval.copy(consumedAt = now))
+        if (!repository.claimApproval(approval, execution, true)) return ApprovalOutcome.Rejected("审批已失效")
         val fields = readFields(execution.canonicalFieldsJson)
         val replyText = fields["replyText"].orEmpty()
         return when (val result = notificationDriver.dispatchReply(execution, replyText)) {
@@ -183,17 +183,7 @@ class ApprovalManager(
             ?: return ApprovalOutcome.Rejected("审批不存在")
         val execution = repository.getActionByApproval(approvalId)
             ?: return ApprovalOutcome.Rejected("动作不存在")
-        val now = System.currentTimeMillis()
-        if (approval.consumedAt == null) {
-            repository.upsertApproval(approval.copy(consumedAt = now))
-        }
-        repository.upsertAction(
-            execution.copy(
-                dispatchState = DispatchState.FAILED,
-                resultDetail = "用户拒绝",
-                updatedAt = now,
-            ),
-        )
+        if (!repository.claimApproval(approval, execution, false)) return ApprovalOutcome.Rejected("审批已失效")
         return ApprovalOutcome.Rejected("已拒绝")
     }
 
@@ -216,7 +206,7 @@ class ApprovalManager(
                 updatedAt = now,
             )
         }
-        repository.upsertAction(updated)
+        if (!repository.reconcileOnce(execution, updated)) return ApprovalOutcome.Failed("核对已结束")
         return ApprovalOutcome.Dispatched(actionId, updated.resultDetail.orEmpty())
     }
 

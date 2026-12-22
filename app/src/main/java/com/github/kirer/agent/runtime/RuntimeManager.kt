@@ -30,7 +30,7 @@ class RuntimeManager(
         repository.deleteExpiredJobTraces(System.currentTimeMillis())
         val jobId = UUID.randomUUID().toString()
         val title = goal.replace('\n', ' ').trim().take(24).ifBlank { "新任务" }
-        repository.createTask(jobId, title, goal, TaskBudget())
+        repository.createTask(jobId, title, goal, TaskBudget(6, 12000, 1400))
         launchStep(jobId)
         return jobId
     }
@@ -82,16 +82,31 @@ class RuntimeManager(
         }
     }
 
+    suspend fun decide(token: String, approved: Boolean) {
+        val id = token.split(':').getOrNull(1) ?: return
+        val raw = repository.latestCheckpoint(id)?.stateJson ?: return
+        if (token != PlanTicket.issue(id, raw)) return
+        if (approved && !PlanTicket.valid(token, id, raw, System.currentTimeMillis())) {
+            repository.transition(id, setOf(TaskStatus.WAITING_USER), TaskStatus.PAUSED_BY_USER, "计划已过期，继续以重新确认。")
+            return
+        }
+        if (!repository.consumePlan(id, raw, approved)) return
+        if (approved) {
+            runningJobs[id]?.join()
+            launchStep(id, token)
+        }
+    }
+
     @Synchronized
-    private fun launchStep(jobId: String) {
+    private fun launchStep(jobId: String, approved: String? = null) {
         if (runningJobs[jobId]?.isActive == true) return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val task = repository.getTask(jobId) ?: return@launch
             if (!repository.transition(jobId, setOf(TaskStatus.QUEUED, TaskStatus.PAUSED_BY_USER,
                     TaskStatus.CHECKPOINTED, TaskStatus.RECOVERING), TaskStatus.RUNNING, "正在处理…")) return@launch
             val result = try {
-                withTimeoutOrNull(90000) { assistant.execute(jobId, task.goal) }
-                    ?: AssistantResult("任务超时，请稍后重试。", false)
+                withTimeoutOrNull(180000) { assistant.execute(jobId, task.goal, approved) }
+                    ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -99,9 +114,8 @@ class RuntimeManager(
             }
             ensureActive()
             val status = if (result.success) TaskStatus.SUCCEEDED else TaskStatus.FAILED
-            if (repository.transition(jobId, setOf(TaskStatus.RUNNING), status, result.text) && result.searched) {
-                repository.appendEvent(jobId, "PRODUCT_RESULT")
-                assistant.suggestSkill()
+            if (repository.transition(jobId, setOf(TaskStatus.RUNNING), status, result.text) && result.success && result.plan != null) {
+                assistant.learn(jobId, result.plan)
             }
         }
         runningJobs[jobId] = job

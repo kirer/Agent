@@ -1,6 +1,8 @@
 package com.github.kirer.agent.data
 
 import androidx.room.withTransaction
+import com.github.kirer.agent.policy.DispatchState
+import com.github.kirer.agent.policy.ReconcileStatus
 import com.github.kirer.agent.core.AppIdentity
 import com.github.kirer.agent.data.local.AgentDatabase
 import com.github.kirer.agent.data.local.ActionExecutionEntity
@@ -43,7 +45,7 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun ensureInitialized() {
         if (sessionDao.count(AppIdentity.MAIN_SESSION_ID) == 0) {
-            appendAssistantMessage("今天想让我帮你做什么？\n试试「帮我查咖啡机价格」或「记住我喜欢浅烘咖啡」。")
+            appendAssistantMessage("今天想让我帮你做什么？\n试试「分别规划周末行程和打包清单」或「记住偏好：喜欢短回答」。")
         }
     }
 
@@ -66,7 +68,12 @@ class AgentRepository(private val database: AgentDatabase) {
     ): SessionItemEntity {
         return database.withTransaction {
             val item = SessionItemEntity(
-                itemId = UUID.randomUUID().toString(),
+                itemId = when (kind) {
+                    "SKILL_CARD" -> "skill-$skillId-$skillVersion"
+                    "PLAN" -> "plan-${approvalId!!.split(':')[1]}"
+                    "RECONCILE_CARD" -> "reconcile-$reconcileId"
+                    else -> UUID.randomUUID().toString()
+                },
                 sessionId = AppIdentity.MAIN_SESSION_ID,
                 sequence = nextSequence(),
                 type = SessionItemType.INLINE_CONTROL_CARD,
@@ -107,6 +114,8 @@ class AgentRepository(private val database: AgentDatabase) {
         goal: String,
         budget: TaskBudget,
         idempotencyKey: String = "task-$jobId",
+        parent: String? = null,
+        dependency: String? = null,
     ): TaskEntity {
         return database.withTransaction {
             val now = System.currentTimeMillis()
@@ -116,16 +125,38 @@ class AgentRepository(private val database: AgentDatabase) {
                 goal = goal,
                 status = TaskStatus.QUEUED,
                 priority = 0,
+                parentJobId = parent,
+                dependsOnJobId = dependency,
                 idempotencyKey = idempotencyKey,
                 budgetJson = budget.toJson(),
                 resultSummary = null,
                 createdAt = now,
                 updatedAt = now,
             )
+            if (parent != null) check(taskDao.getTask(parent)?.status == TaskStatus.RUNNING)
             taskDao.insertTask(task)
-            insertEventInternal(jobId, "TASK_CREATED", JSONObject().put("title", title).toString())
+            insertEventInternal(jobId, "TASK_CREATED")
             upsertTaskCardInternal(jobId, title, TaskStatus.QUEUED, null, false)
             task
+        }
+    }
+
+    private suspend fun clearPlanCard(jobId: String, status: TaskStatus) {
+        val old = sessionDao.getItem("plan-$jobId") ?: return
+        val label = when (status) {
+            TaskStatus.QUEUED -> "已确认执行计划"
+            TaskStatus.CANCELLED -> "已取消执行计划"
+            else -> "计划已失效"
+        }
+        sessionDao.upsert(old.copy(type = SessionItemType.ASSISTANT_MESSAGE,
+            payloadJson = SessionPayloads.message(label), updatedAt = System.currentTimeMillis()))
+    }
+
+    private suspend fun stopChildren(jobId: String) {
+        taskDao.children(jobId).filterNot { it.status.isTerminal }.forEach {
+            taskDao.updateTask(it.copy(status = TaskStatus.CANCELLED, updatedAt = System.currentTimeMillis()))
+            upsertTaskCardInternal(it.jobId, it.title, TaskStatus.CANCELLED, "随主任务停止", false)
+            insertEventInternal(it.jobId, "TASK_CANCELLED")
         }
     }
 
@@ -133,6 +164,9 @@ class AgentRepository(private val database: AgentDatabase) {
         database.withTransaction {
             val task = taskDao.getTask(jobId) ?: return@withTransaction false
             if (task.status.isTerminal || task.status !in from) return@withTransaction false
+            if (task.status == TaskStatus.WAITING_USER) clearPlanCard(jobId, status)
+            if (task.parentJobId != null && taskDao.getTask(task.parentJobId)?.status != TaskStatus.RUNNING) return@withTransaction false
+            if (task.parentJobId == null && (status.isTerminal || status == TaskStatus.PAUSED_BY_USER)) stopChildren(jobId)
             taskDao.updateTask(task.copy(status = status, resultSummary = summary, updatedAt = System.currentTimeMillis()))
             upsertTaskCardInternal(jobId, task.title, status, summary, status == TaskStatus.PAUSED_BY_USER)
             insertEventInternal(jobId, "TASK_" + status.name)
@@ -162,6 +196,31 @@ class AgentRepository(private val database: AgentDatabase) {
         }
     }
 
+    suspend fun deliverReminder(jobId: String, text: String) = database.withTransaction {
+        val key = "reminder-$jobId"
+        if (sessionDao.getItem(key) == null) {
+            sessionDao.upsert(SessionItemEntity(key, AppIdentity.MAIN_SESSION_ID, nextSequence(),
+                SessionItemType.INLINE_CONTROL_CARD, jobId, SessionPayloads.controlCard("REMINDER", "到时提醒", listOf(text)),
+                System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun requestPlan(jobId: String, payload: String, token: String, lines: List<String>) =
+        database.withTransaction {
+            if (transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.WAITING_USER, "等待确认执行计划")) {
+                saveCheckpoint(jobId, 20, payload)
+                appendControlCard("PLAN", "确认本次执行", lines, approvalId = token)
+            }
+        }
+
+    suspend fun consumePlan(jobId: String, payload: String, approved: Boolean): Boolean =
+        database.withTransaction {
+            if (taskDao.latestCheckpoint(jobId)?.stateJson != payload) return@withTransaction false
+            transition(jobId, setOf(TaskStatus.WAITING_USER),
+                if (approved) TaskStatus.QUEUED else TaskStatus.CANCELLED,
+                if (approved) "已确认" else "已拒绝")
+        }
+
     suspend fun saveCheckpoint(jobId: String, step: Int, stateJson: String): TaskCheckpointEntity {
         val checkpoint = TaskCheckpointEntity(
             checkpointId = UUID.randomUUID().toString(),
@@ -188,7 +247,9 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun getRunningTasks(): List<TaskEntity> = taskDao.getRunningTasks()
 
-    suspend fun productResults(): Int = taskDao.productResults()
+    suspend fun countResults(event: String) = taskDao.countResults(event)
+    suspend fun children(id: String) = taskDao.children(id)
+    suspend fun recentGoals() = taskDao.recentGoals()
 
     suspend fun getEvents(jobId: String): List<TaskEventEntity> = taskDao.getEvents(jobId)
 
@@ -200,6 +261,36 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun getModelCalls(jobId: String): List<ModelCallEntity> =
         modelCallDao.getCallsForJob(jobId)
+
+    suspend fun claimApproval(approval: PendingApprovalEntity, action: ActionExecutionEntity, send: Boolean) =
+        database.withTransaction {
+            val now = System.currentTimeMillis()
+            if (approval.consumedAt != null || approval.expiresAt < now || action.dispatchState != DispatchState.PREPARED ||
+                approvalDao.getApproval(approval.approvalId) != approval ||
+                approvalDao.getActionByApproval(approval.approvalId) != action) return@withTransaction false
+            approvalDao.upsertApproval(approval.copy(consumedAt = now))
+            approvalDao.upsertAction(action.copy(
+                dispatchState = if (send) DispatchState.DISPATCHED_UNKNOWN else DispatchState.FAILED,
+                reconcileStatus = if (send) ReconcileStatus.PENDING else ReconcileStatus.NONE,
+                resultDetail = if (send) "发送结果待核对" else "用户拒绝",
+                updatedAt = now,
+            ))
+            true
+        }
+
+    suspend fun reconcileOnce(original: ActionExecutionEntity, updated: ActionExecutionEntity) =
+        database.withTransaction {
+            if (original.dispatchState !in setOf(DispatchState.DISPATCHED_UNKNOWN, DispatchState.ABORTED) ||
+                approvalDao.getAction(original.actionId) != original) return@withTransaction false
+            approvalDao.upsertAction(updated)
+            true
+        }
+
+    suspend fun restoreUnconfirmed() {
+        approvalDao.unknown().forEach {
+            appendControlCard("RECONCILE_CARD", "核对上次发送", listOf(it.packageName.orEmpty(), "发送结果未知，请核对。"), reconcileId = it.actionId)
+        }
+    }
 
     suspend fun upsertApproval(approval: PendingApprovalEntity) {
         approvalDao.upsertApproval(approval)
@@ -236,6 +327,13 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun deleteExpiredJobTraces(now: Long): Int = jobTraceDao.deleteExpired(now)
 
+    suspend fun closeSkillCard(id: String, version: Int, label: String) = database.withTransaction {
+        sessionDao.getItem("skill-$id-$version")?.let {
+            sessionDao.upsert(it.copy(type = SessionItemType.ASSISTANT_MESSAGE, payloadJson = SessionPayloads.message(label),
+                updatedAt = System.currentTimeMillis()))
+        }
+    }
+
     suspend fun upsertSkill(skill: SkillEntity) {
         skillDao.upsert(skill)
     }
@@ -267,6 +365,8 @@ class AgentRepository(private val database: AgentDatabase) {
                 updatedAt = System.currentTimeMillis(),
             )
             taskDao.updateTask(updated)
+            stopChildren(jobId)
+            if (task.status == TaskStatus.WAITING_USER) clearPlanCard(jobId, TaskStatus.CANCELLED)
             insertEventInternal(jobId, "TASK_CANCELLED")
             upsertTaskCardInternal(jobId, task.title, TaskStatus.CANCELLED, "已取消", false)
             true
@@ -305,10 +405,10 @@ class AgentRepository(private val database: AgentDatabase) {
         val item = SessionItemEntity(
             itemId = itemId,
             sessionId = AppIdentity.MAIN_SESSION_ID,
-            sequence = existing?.sequence ?: nextSequence(),
+            sequence = if (status.isTerminal) nextSequence() else existing?.sequence ?: nextSequence(),
             type = SessionItemType.TASK_CARD,
             jobId = jobId,
-            payloadJson = SessionPayloads.taskCard(title, status, summary, canContinue),
+            payloadJson = SessionPayloads.taskCard(title, status, summary, canContinue, taskDao.getTask(jobId)?.parentJobId != null),
             updatedAt = System.currentTimeMillis(),
         )
         sessionDao.upsert(item)

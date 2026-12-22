@@ -1,7 +1,7 @@
 package com.github.kirer.agent
 
-import com.github.kirer.agent.orchestrator.SearchPlan
-import com.github.kirer.agent.runtime.ProductMcp
+import com.github.kirer.agent.orchestrator.*
+import com.github.kirer.agent.runtime.McpClient
 import org.json.JSONObject
 import java.net.ServerSocket
 import kotlin.concurrent.thread
@@ -10,21 +10,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AssistantTest {
-    @Test fun queryMustComeFromUser() {
-        assertTrue(SearchPlan.permits("帮我查咖啡机价格", "咖啡机"))
-        assertFalse(SearchPlan.permits("帮我查咖啡机价格", "冰箱"))
-        assertFalse(SearchPlan.permits("不要搜冰箱价格", "冰箱"))
-        assertFalse(SearchPlan.permits("查价 电脑并下单", "电脑"))
-        assertFalse(SearchPlan.permits("查价 手机 验证码123456", "手机"))
-    }
-
     @Test fun requiresKnownReadOnlyToolAndInput() {
         val tool = JSONObject("""{"name":"search_products","inputSchema":{"properties":{"query":{"type":"string"}}},"annotations":{"readOnlyHint":true}}""")
-        assertTrue(ProductMcp.allowed(tool))
-        assertFalse(ProductMcp.allowed(tool.put("name", "purchase")))
+        assertTrue(McpClient.allowed(tool))
+        assertFalse(McpClient.allowed(tool.put("name", "purchase")))
         tool.put("name", "product_search")
         tool.getJSONObject("annotations").put("destructiveHint", true)
-        assertFalse(ProductMcp.allowed(tool))
+        assertFalse(McpClient.allowed(tool))
     }
 
     @Test fun productSearchUsesInitializedSession() {
@@ -61,9 +53,8 @@ class AssistantTest {
             }
         }
         try {
-            val client = ProductMcp("http://127.0.0.1:${server.localPort}")
-            assertEquals("咖啡机 ¥299", runBlocking { client.search("咖啡机") })
-            assertFalse(ProductMcp.hasPrice("查询失败"))
+            val client = McpClient("http://127.0.0.1:${server.localPort}")
+            assertEquals("咖啡机 ¥299", runBlocking { client.call(client.discover().single(), JSONObject().put("query", "咖啡机")) })
         } finally {
             server.close()
             worker.join(1000)

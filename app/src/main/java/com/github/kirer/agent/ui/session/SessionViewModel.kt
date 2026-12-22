@@ -35,6 +35,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             container.repository.ensureInitialized()
             container.runtimeManager.recoverInterruptedTasks()
+            container.repository.restoreUnconfirmed()
         }
     }
 

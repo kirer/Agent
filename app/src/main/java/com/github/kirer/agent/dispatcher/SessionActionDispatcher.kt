@@ -70,13 +70,17 @@ class SessionActionDispatcher(
     private suspend fun handleText(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
-        val memoryInput = text.startsWith("记住") || text.startsWith("/memory add ")
+        val memoryInput = text.startsWith("记住") || text.startsWith("/memory ", true)
         repository.appendUserMessage(if (memoryInput) "保存一条记忆" else text)
         if (text.startsWith("回忆 ") && text.trim().length > 2) {
             val keyword = text.drop(3).trim()
             val matches = repository.getMemories().map { MemoryCrypto.decrypt(it.content) }
                 .filter { keyword in it }.take(5)
             repository.appendControlCard("MEMORY", "相关记忆", matches.ifEmpty { listOf("没有找到相关内容。") })
+            return
+        }
+        if ((text.startsWith("记住偏好") || text.startsWith("记住习惯")) && text.length > 4) {
+            handleMemoryCommand("/memory prefer " + text.drop(4).trimStart(' ', '：', '，'))
             return
         }
         if (text.startsWith("记住") && text.length > 2) {
@@ -148,12 +152,12 @@ class SessionActionDispatcher(
     private suspend fun handleSlash(command: SlashCommand) {
         when (command) {
             SlashCommand.TASKS -> {
-                val tasks = repository.getTasks()
+                val tasks = repository.getTasks().filter { it.parentJobId == null }.takeLast(20)
                 val lines = if (tasks.isEmpty()) {
                     listOf("暂无任务")
                 } else {
                     tasks.map { task ->
-                        "${task.title} · ${task.status.name} · ${task.resultSummary ?: ""}".trim()
+                        "${task.title} · ${task.status.name} · ${task.resultSummary?.take(100) ?: ""}".trim()
                     }
                 }
                 repository.appendControlCard("TASKS", "任务列表", lines)
@@ -251,6 +255,7 @@ class SessionActionDispatcher(
     }
 
     private suspend fun handleApprove(approvalId: String) {
+        if (approvalId.startsWith("plan:")) return runtimeManager.decide(approvalId, true)
         when (val outcome = approvalManager.approve(approvalId, ApprovalSource.UI_CARD)) {
             is ApprovalOutcome.Dispatched -> {
                 repository.appendAssistantMessage("已批准并派发，状态 DISPATCHED_UNKNOWN，等待核对。")
@@ -276,12 +281,17 @@ class SessionActionDispatcher(
     }
 
     private suspend fun handleReject(approvalId: String) {
+        if (approvalId.startsWith("plan:")) return runtimeManager.decide(approvalId, false)
         val outcome = approvalManager.reject(approvalId, ApprovalSource.UI_CARD)
-        repository.appendAssistantMessage("已拒绝该操作。")
+        repository.appendAssistantMessage((outcome as? ApprovalOutcome.Rejected)?.reason ?: "未能拒绝")
     }
 
     private suspend fun handleReconcile(actionId: String, sent: Boolean) {
-        approvalManager.resolveReconciliation(actionId, sent)
+        val result = approvalManager.resolveReconciliation(actionId, sent)
+        if (result is ApprovalOutcome.Failed) {
+            repository.appendAssistantMessage(result.reason)
+            return
+        }
         repository.appendAssistantMessage(if (sent) "已确认已发送。" else "已确认未发送，动作不会重放。")
     }
 
@@ -351,27 +361,34 @@ class SessionActionDispatcher(
                 repository.appendControlCard("MEMORY", "记忆", lines)
             }
 
-            args.startsWith("add ", ignoreCase = true) -> {
-                val content = args.substring(4).trim()
+            args.startsWith("add ", ignoreCase = true) || args.startsWith("prefer ") -> {
+                val preference = args.startsWith("prefer ")
+                val content = if (preference) "偏好：" + args.drop(7).trim() else args.substring(4).trim()
                 if (content.isEmpty()) {
                     repository.appendAssistantMessage("用法：/memory add <内容>")
                 } else {
                     val now = System.currentTimeMillis()
+                    val previous = repository.getMemories().firstOrNull { MemoryCrypto.decrypt(it.content) == content && it.sensitive == !preference }
+                    val encrypted = MemoryCrypto.encrypt(content)
+                    if (encrypted == "enc:") {
+                        repository.appendAssistantMessage("本机加密失败，未保存记忆。")
+                        return
+                    }
                     repository.upsertMemory(
                         MemoryEntity(
-                            memoryId = UUID.randomUUID().toString(),
+                            memoryId = previous?.memoryId ?: UUID.randomUUID().toString(),
                             layer = MemoryLayer.SEMANTIC,
                             domain = "user",
                             source = "user",
-                            content = MemoryCrypto.encrypt(content),
+                            content = encrypted,
                             confidence = 1.0,
-                            evidenceCount = 1,
-                            sensitive = true,
-                            createdAt = now,
+                            evidenceCount = (previous?.evidenceCount ?: 0) + 1,
+                            sensitive = !preference,
+                            createdAt = previous?.createdAt ?: now,
                             updatedAt = now,
                         ),
                     )
-                    repository.appendControlCard("MEMORY", "记忆", listOf("已加密保存，可输入「回忆 关键词」查找。"))
+                    repository.appendControlCard("MEMORY", "记忆", listOf("已加密保存，可用「回忆 关键词」查找。偏好会用于模型回答，普通记忆仅在本机查询。"))
                 }
             }
 
@@ -417,17 +434,27 @@ class SessionActionDispatcher(
 
     private suspend fun handleSkillCommand(raw: String) {
         val args = raw.trim().removePrefix("/skills").trim()
+        if (args.startsWith("run flow-")) {
+            runtimeManager.startNewTask("运行 " + args.removePrefix("run "))
+            return
+        }
+        if (args.startsWith("disable flow-")) {
+            val skill = skillStore.getLatest(args.substringAfter("disable "))
+            if (skill != null) skillStore.save(skill.copy(lifecycleState = SkillLifecycleState.SUSPENDED))
+            repository.appendAssistantMessage(if (skill != null) "技能已停用。" else "没有找到该技能。")
+            return
+        }
         when {
             args.isEmpty() -> {
                 val skills = skillStore.list()
                 val lines = if (skills.isEmpty()) {
-                    listOf("暂无 Skill。使用 /skills demo 创建演示参数化 Skill。")
+                    listOf("多次成功执行相似任务后，可在这里管理常用流程。")
                 } else {
                     skills.map { skill ->
-                        "${skill.skillId} v${skill.version} · ${skill.lifecycleState} · dryRunPassed=${skill.dryRunPassed}"
+                        "${skill.name} · ${skill.lifecycleState}\n运行 ${skill.skillId} ${skill.inputs.joinToString(" | ") { it.name }}"
                     }
                 }
-                repository.appendControlCard("SKILLS", "Skill 列表", lines)
+                repository.appendControlCard("SKILLS", "Skill 列表", lines + "使用 /skills disable 技能ID 停用。")
             }
 
             args.equals("demo", ignoreCase = true) -> {

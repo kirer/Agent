@@ -22,13 +22,16 @@ class SkillStore(private val repository: AgentRepository) {
         if (current.lifecycleState != SkillLifecycleState.USER_APPROVAL) return null
         val updated = current.copy(lifecycleState = SkillLifecycleState.ACTIVE)
         save(updated)
+        repository.closeSkillCard(skillId, version, "已启用 · ${current.name}")
         return updated
     }
 
     suspend fun reject(skillId: String, version: Int): SkillDefinition? {
         val current = get(skillId, version) ?: return null
+        if (current.lifecycleState != SkillLifecycleState.USER_APPROVAL) return null
         val updated = current.copy(lifecycleState = SkillLifecycleState.DRAFT)
         save(updated)
+        repository.closeSkillCard(skillId, version, "已拒绝 · ${current.name}")
         return updated
     }
 }

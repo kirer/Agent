@@ -9,6 +9,7 @@ data class TaskCardPayload(
     val status: TaskStatus,
     val summary: String,
     val canContinue: Boolean,
+    val child: Boolean = false,
 )
 
 data class ControlCardPayload(
@@ -33,11 +34,13 @@ object SessionPayloads {
         status: TaskStatus,
         summary: String?,
         canContinue: Boolean,
+        child: Boolean = false,
     ): String = JSONObject()
         .put("title", title)
         .put("status", status.name)
         .put("summary", summary ?: "")
         .put("canContinue", canContinue)
+        .put("child", child)
         .toString()
 
     fun controlCard(
@@ -83,6 +86,7 @@ object SessionPayloads {
                 status = TaskStatus.valueOf(json.getString("status")),
                 summary = json.optString("summary"),
                 canContinue = json.optBoolean("canContinue"),
+                child = json.optBoolean("child"),
             )
         }.getOrNull()
     }

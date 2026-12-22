@@ -57,7 +57,7 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
-    LaunchedEffect(items.size) {
+    LaunchedEffect(items.lastOrNull()?.itemId) {
         if (items.isNotEmpty()) listState.animateScrollToItem(items.lastIndex)
     }
 
@@ -208,6 +208,8 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
 @Composable
 private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
     val payload = SessionPayloads.parseTaskCard(item.payloadJson) ?: return
+    var expanded by rememberSaveable(item.itemId) { mutableStateOf(false) }
+    val compact = payload.child && payload.status == TaskStatus.SUCCEEDED
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .72f),
@@ -219,7 +221,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("任务", style = MaterialTheme.typography.labelSmall)
+                Text(if (payload.child) "子任务" else "任务", style = MaterialTheme.typography.labelSmall)
                 Text(
                     text = when (payload.status) {
                         TaskStatus.SUCCEEDED -> "已完成"
@@ -227,6 +229,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
                         TaskStatus.RUNNING -> "处理中"
                         TaskStatus.QUEUED -> "排队中"
                         TaskStatus.CANCELLED -> "已取消"
+                        TaskStatus.WAITING_USER -> "等待确认"
                         TaskStatus.PAUSED_BY_USER -> "已暂停"
                         TaskStatus.NEEDS_RECONCILIATION -> "待核对"
                         else -> "等待继续"
@@ -236,8 +239,11 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
                     color = taskStatusColor(payload.status),
                 )
             }
-            if (payload.status != TaskStatus.SUCCEEDED) Text(payload.title, style = MaterialTheme.typography.titleMedium)
-            if (payload.summary.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(payload.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (compact) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "详情") }
+            }
+            if (payload.summary.isNotBlank() && (!compact || expanded)) {
                 Text(payload.summary, style = MaterialTheme.typography.bodyMedium)
             }
             if (payload.canContinue && item.jobId != null) {
@@ -276,9 +282,9 @@ private fun ControlCard(
                 Text("· $line", style = MaterialTheme.typography.bodySmall)
             }
             when (payload.kind) {
-                "APPROVAL_CARD" -> payload.approvalId?.let { approvalId ->
+                "PLAN", "APPROVAL_CARD" -> payload.approvalId?.let { approvalId ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onApprove(approvalId) }) { Text("批准并发送") }
+                        Button(onClick = { onApprove(approvalId) }) { Text(if (payload.kind == "PLAN") "确认执行" else "批准并发送") }
                         OutlinedButton(onClick = { onReject(approvalId) }) { Text("拒绝") }
                     }
                 }

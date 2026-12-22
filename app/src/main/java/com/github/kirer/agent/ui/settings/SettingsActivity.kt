@@ -203,7 +203,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             HorizontalDivider()
 
             SectionTitle("MCP 配置")
-            Text("仅添加可信的 HTTPS 服务。查价时会向启用的服务发送商品名，支持只读 search_products 和 product_search。", style = MaterialTheme.typography.bodySmall)
+            Text("只添加可信的 HTTPS 服务。自动发现只读工具，执行前在会话内核对参数和回退应用。", style = MaterialTheme.typography.bodySmall)
             if (mcpServers.isEmpty()) {
                 Text("暂无 MCP 服务器", style = MaterialTheme.typography.bodySmall)
             }

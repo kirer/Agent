@@ -63,8 +63,9 @@ class OpenAiCompatibleModelGateway(
         val endpoint = config.baseUrl.trimEnd('/') + "/chat/completions"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = 15_000
-            readTimeout = 120_000
+            readTimeout = 45_000
             doOutput = true
             setRequestProperty("Authorization", "Bearer ${config.apiKey}")
             setRequestProperty("Content-Type", "application/json")
