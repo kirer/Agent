@@ -63,3 +63,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T19:06:00Z	生产化	生产化完善完成，所有用户点名项有代码/设备证据或明确未验证项	目标收尾	docs/production-hardening/ACCEPTANCE-round5.md	completed
 2026-12-22T19:20:00Z	纠正架构	主会话“帮我搜下洗碗机价格”→OrchestratorAgent jobId→TaobaoPriceSubagent 虚拟屏淘宝搜索→价格回主会话	用户重申主 Agent→SubagentRuntime→虚拟屏链路	docs/production-hardening/ACCEPTANCE-e2e-taobao.md	verified
 2026-12-22T13:06:23Z	M7	统一执行和优先 MCP 查询	用户新目标	docs/decisions/ADR-0014-assistant-runtime.md	partial
+2026-12-22T13:24:00Z	M8-M12	通用任务图与授权执行	用户要求完整个人助理	docs/phases/M8-M12/ACCEPTANCE.md	partial

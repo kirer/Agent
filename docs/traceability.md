@@ -38,3 +38,7 @@
 ## M7
 
 主会话派单、商品 MCP、虚拟屏回退、记忆及技能见 [实现](phases/M7-assistant/IMPLEMENTATION.md) 与 [验收](phases/M7-assistant/ACCEPTANCE.md)。设备验收待完成。
+
+## M8 至 M12
+
+任务图、MCP、虚拟屏、记忆和 Skill 见 [实现](phases/M8-M12/IMPLEMENTATION.md) 与 [验收](phases/M8-M12/ACCEPTANCE.md)。

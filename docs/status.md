@@ -1,5 +1,9 @@
 # 当前状态
 
+M8 至 M12 通用个人助理实现已提交 4f0f039。真实模型、模拟天气 MCP、Android 15 模拟器和本地构建通过，第三方应用及真机验收仍待完成。详见 [交接](phases/M8-M12/HANDOFF.md) 和 [验收](phases/M8-M12/ACCEPTANCE.md)。
+
+## M7 历史状态
+
 M7 手机个人助理首轮开发中。实现提交 442f7b3，已通过 JVM 测试和构建，设备安装受限。下一步和限制见 [M7 交接](phases/M7-assistant/HANDOFF.md)。下方为历史记录。
 
 # M0 至 M6 历史状态
