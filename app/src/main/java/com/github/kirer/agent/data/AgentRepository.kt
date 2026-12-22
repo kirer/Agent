@@ -294,7 +294,7 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun countResults(event: String) = taskDao.countResults(event)
     suspend fun children(id: String) = taskDao.children(id)
-    suspend fun recentGoals() = taskDao.recentGoals()
+    suspend fun recentTurns(jobId: String) = taskDao.recentTurns(jobId)
 
     suspend fun getEvents(jobId: String): List<TaskEventEntity> = taskDao.getEvents(jobId)
 

@@ -70,8 +70,11 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE parent_job_id = :id")
     suspend fun children(id: String): List<TaskEntity>
 
-    @Query("SELECT goal FROM tasks WHERE parent_job_id IS NULL AND status='SUCCEEDED' ORDER BY created_at DESC LIMIT 3")
-    suspend fun recentGoals(): List<String>
+    @Query("""SELECT t.* FROM tasks t JOIN tasks anchorTask ON anchorTask.job_id = :jobId
+        WHERE t.parent_job_id IS NULL AND (t.created_at < anchorTask.created_at OR
+        (t.created_at = anchorTask.created_at AND t.rowid < anchorTask.rowid))
+        ORDER BY t.created_at DESC, t.rowid DESC LIMIT 5""")
+    suspend fun recentTurns(jobId: String): List<TaskEntity>
 
     @Query("SELECT * FROM task_events WHERE job_id = :jobId ORDER BY sequence ASC")
     suspend fun getEvents(jobId: String): List<TaskEventEntity>
