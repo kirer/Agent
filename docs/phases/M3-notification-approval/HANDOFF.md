@@ -6,7 +6,7 @@
 - 分支：`main`。
 - 下一阶段：M4 前台 GUI Driver 与触控礼让。
 - 远端：仍未配置。
-- 最近实现提交：待 M3 首次提交后填写。
+- 最近实现提交：`5758d77`，`feat: add M3 notification approval and safety gate`。
 
 ## 已完成并验证
 

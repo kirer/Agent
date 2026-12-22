@@ -30,3 +30,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T09:40:00Z	M3	批准后派发前复核，目标通知消失时 ABORTED，不调用发送	TOCTOU 测试删除通知后批准，状态 ABORTED 且回复文件不存在	docs/phases/M3-notification-approval/evidence/db-toctou-aborted.txt	verified
 2026-12-22T09:42:00Z	M3	RemoteInput 发送进入 DISPATCHED_UNKNOWN，用户点已发送后 CONFIRMED	不能自动确认送达，不自动重放	docs/phases/M3-notification-approval/evidence/db-confirmed.txt	verified
 2026-12-22T09:44:00Z	M3	无 RemoteInput 时生成 DRAFT_CARD 并提示打开目标 App	降级路径已通过真机 UI 验证	docs/phases/M3-notification-approval/evidence/m3-draft.png	verified
+2026-12-22T09:46:00Z	M3	M3 验收通过，进入 M4 前交接	通知监听、审批卡、派发前复核、核对卡和草稿降级均有设备证据	docs/phases/M3-notification-approval/ACCEPTANCE.md	verified
