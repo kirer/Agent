@@ -2,13 +2,11 @@
 
 更新时间：2026-12-22
 
-M1 已完成，下一阶段是 M2。
-
-M1 实现提交：`6338c94`。
+M2 已完成，下一阶段是 M3 高安全通知闭环。
 
 ## 当前阶段
 
-M0 工程与协作基线和 M1 真机能力探针已完成。下一阶段是 M2 单会话内核 MVP，尚未开始。
+M0 工程与协作基线、M1 真机能力探针和 M2 单会话内核 MVP 已完成。下一阶段是 M3 高安全通知闭环，尚未开始。
 
 ## 已完成
 
@@ -23,6 +21,9 @@ M0 工程与协作基线和 M1 真机能力探针已完成。下一阶段是 M2 
 - 无障碍读树、无障碍点击、通知监听和 RemoteInput 元数据在小米 12 上通过。
 - 切后台和 10 秒息屏期间进程存活，强杀后进程结束。
 - Release 构建排除探针组件。
+- 单会话 Compose 时间线、Room 持久化、任务卡和检查点继续流程。
+- 假网关 `ModelGateway`、PII 脱敏、Schema 校验、步骤预算和模型调用账本。
+- `/tasks`、`/doctor`、`/cancel` 和占位控制卡。
 
 ## 已验证
 
@@ -37,6 +38,13 @@ M0 工程与协作基线和 M1 真机能力探针已完成。下一阶段是 M2 
 - `DisplayManager.createVirtualDisplay` 创建私有 320x240 虚拟屏成功并释放。
 - `scripts/probe-keepalive.ps1` 在 HOME、10 秒息屏和亮屏后 PID 不变；强杀后 PID 为空。
 - 探针结束后已恢复设备原有无障碍和通知监听设置。
+- 单会话真机闭环：`M2 checkpoint test` 创建后为 `CHECKPOINTED`，强制停止并重开后仍保留，点击继续后 `SUCCEEDED`。
+- Room 行数：初始检查点状态 `session_items=4 task_events=3 task_checkpoints=1 model_calls=1`；完成后 `session_items=5 task_events=5 task_checkpoints=1 model_calls=2`。
+- `/tasks` 显示 `M2 checkpoint test · SUCCEEDED · 任务已完成（假网关）`。
+- `/doctor` 输出当前设备、无障碍、通知监听、Shizuku、能力摘要和未验证项。
+- 第二个自然语言输入被单活动任务规则拦截；`/cancel` 将 `cancel test` 设为 `CANCELLED`。
+- seed RUNNING 后启动恢复出现 `TASK_RECOVERING` 并完成任务。
+- 11 项单元测试通过，Debug 和 Release 构建通过。
 
 ## 未验证或已知限制
 
@@ -50,10 +58,12 @@ M0 工程与协作基线和 M1 真机能力探针已完成。下一阶段是 M2 
 - Room 只有依赖和构建接线，业务 schema 与迁移在 M2 落地。
 - 真实模型网络调用未实现。当前只有 DSH 路由，Android 应用后续使用可配置端点和假网关测试。
 - 远端 Git 仓库尚未配置。
+- `/approvals`、`/skills`、`/memory`、`/profiles`、`/export` 仍为占位卡。
+- 审批、通知和 GUI 执行尚未实现，属于 M3 到 M6。
 
 ## 下一步
 
-进入 M2。先写 `docs/phases/M2-single-session-mvp/` 下的需求、设计和实现计划，再实现单会话内核。
+进入 M3。先写 `docs/phases/M3-notification-approval/` 下的需求、设计和实现计划，再实现通知监听、RemoteInput、策略门禁和审批。
 
 ## 复现命令
 
@@ -64,4 +74,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -W -n com.github.kirer.agent/.MainActivity
 ```
 
-证据见 [M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
+证据见 [M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。

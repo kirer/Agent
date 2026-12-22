@@ -1,0 +1,2 @@
+tasks: [('M2 checkpoint test', 'SUCCEEDED', '{"maxSteps":2,"maxInputTokens":8000,"maxOutputTokens":2000}'), ('cancel test', 'WAITING_USER', '{"maxSteps":1,"maxInputTokens":8000,"maxOutputTokens":2000}')]
+budget_events: [('BUDGET_EXCEEDED', 1), ('TASK_RECOVERING', 2)]

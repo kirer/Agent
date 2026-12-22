@@ -1,0 +1,11 @@
+captured before force-stop: checkpoint state
+session_items 4
+tasks 1
+task_events 3
+task_checkpoints 1
+model_calls 1
+tasks: [('05766a5f-6087-43b7-965e-62bce5ca669e', 'M2 checkpoint test', 'CHECKPOINTED', '已完成第一步分析，检查点已保存')]
+events: [(1, '05766a5f-6087-43b7-965e-62bce5ca669e', 'TASK_CREATED'), (2, '05766a5f-6087-43b7-965e-62bce5ca669e', 'TASK_STARTED'), (3, '05766a5f-6087-43b7-965e-62bce5ca669e', 'CHECKPOINT_SAVED')]
+checkpoints: [('05766a5f-6087-43b7-965e-62bce5ca669e', 1, '{"summary":"已完成第一步分析，检查点已保存"}')]
+model_calls: [('05766a5f-6087-43b7-965e-62bce5ca669e', 'PLANNER', 'fake/m2-runtime', 31, 20, 0)]
+session_types: [('ASSISTANT_MESSAGE', 2), ('TASK_CARD', 1), ('USER_MESSAGE', 1)]

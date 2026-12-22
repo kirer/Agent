@@ -1,5 +1,14 @@
 # Changelog
 
+## M2 单会话内核 MVP
+
+- Room 版本 1：`session_items`、`tasks`、`task_events`、`task_checkpoints`、`pending_approvals`、`model_calls`。
+- 单会话 Compose 时间线、输入框、任务卡、控制卡和继续任务按钮。
+- 确定性斜杠指令 `/tasks`、`/doctor`、`/cancel` 和占位控制卡。
+- 假网关 `ModelGateway`、PII 脱敏、Schema 校验、步骤预算和 `model_calls`。
+- 检查点保存、强制停止后的检查点持久化、继续任务和 RUNNING 恢复。
+- 11 项单元测试通过，Debug 和 Release 构建通过。
+
 ## M1 真机能力探针
 
 - 增加 debug-only 能力探针面板、无障碍探针服务、通知监听探针服务和测试通知。

@@ -2,71 +2,220 @@ package com.github.kirer.agent.ui.session
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.github.kirer.agent.BuildConfig
-import com.github.kirer.agent.core.AppIdentity
-import com.github.kirer.agent.probe.ProbePanel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.github.kirer.agent.data.SessionPayloads
+import com.github.kirer.agent.data.local.SessionItemEntity
+import com.github.kirer.agent.data.local.SessionItemType
+import com.github.kirer.agent.domain.TaskStatus
 
 @Composable
-fun SingleSessionScreen() {
+fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
+    val items by viewModel.items.collectAsStateWithLifecycle()
+    val busy by viewModel.isBusy.collectAsStateWithLifecycle()
+    var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(items.size) {
+        if (items.isNotEmpty()) listState.animateScrollToItem(items.lastIndex)
+    }
+
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding(),
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
                 Text(
-                    text = AppIdentity.APP_NAME,
-                    style = MaterialTheme.typography.headlineLarge,
+                    text = "Agent",
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "单会话个人 Agent",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(32.dp))
-                Text(
-                    text = "M0 工程基线已建立",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "当前只提供一个会话入口。任务、审批、记忆、Skill 和诊断卡片会在后续阶段接入同一会话流。",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "单会话",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (BuildConfig.DEBUG) {
-                HorizontalDivider()
-                ProbePanel()
+            HorizontalDivider()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(items, key = { it.itemId }) { item ->
+                    SessionItemRow(item, onContinue = viewModel::continueTask)
+                }
             }
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("输入任务或 /doctor") },
+                    enabled = !busy,
+                    maxLines = 3,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        val text = input.trim()
+                        if (text.isNotEmpty()) {
+                            viewModel.submit(text)
+                            input = ""
+                        }
+                    },
+                    enabled = !busy && input.isNotBlank(),
+                ) {
+                    Text(if (busy) "…" else "发送")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionItemRow(item: SessionItemEntity, onContinue: (String) -> Unit) {
+    when (item.type) {
+        SessionItemType.USER_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), true)
+        SessionItemType.ASSISTANT_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), false)
+        SessionItemType.TASK_CARD -> TaskCard(item, onContinue)
+        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(item)
+    }
+}
+
+@Composable
+private fun MessageBubble(text: String, fromUser: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (fromUser) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+            modifier = Modifier.fillMaxWidth(0.9f),
+        ) {
             Text(
-                text = "包名 ${AppIdentity.PACKAGE_NAME}\n会话 ${AppIdentity.MAIN_SESSION_ID}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = text,
+                modifier = Modifier.padding(12.dp),
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
+    }
+}
+
+@Composable
+private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
+    val payload = SessionPayloads.parseTaskCard(item.payloadJson) ?: return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("任务", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    text = payload.status.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = taskStatusColor(payload.status),
+                )
+            }
+            Text(payload.title, style = MaterialTheme.typography.titleMedium)
+            if (payload.summary.isNotBlank()) {
+                Text(payload.summary, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (payload.canContinue && item.jobId != null) {
+                Button(onClick = { onContinue(item.jobId) }) {
+                    Text("继续任务")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlCard(item: SessionItemEntity) {
+    val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(payload.title, style = MaterialTheme.typography.titleSmall)
+            payload.lines.forEach { line ->
+                Text("· $line", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun taskStatusColor(status: TaskStatus): Color {
+    return when (status) {
+        TaskStatus.SUCCEEDED -> Color(0xFF1B7F3B)
+        TaskStatus.FAILED -> MaterialTheme.colorScheme.error
+        TaskStatus.CANCELLED -> MaterialTheme.colorScheme.onSurfaceVariant
+        TaskStatus.CHECKPOINTED, TaskStatus.RUNNING, TaskStatus.QUEUED -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }

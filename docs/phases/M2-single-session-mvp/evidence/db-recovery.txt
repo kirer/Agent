@@ -1,0 +1,3 @@
+after: [('M2 checkpoint test', 'SUCCEEDED'), ('cancel test', 'CANCELLED')]
+events: [('CHECKPOINT_SAVED', 2), ('TASK_CANCELLED', 1), ('TASK_COMPLETED', 2), ('TASK_CREATED', 2), ('TASK_RECOVERING', 1), ('TASK_STARTED', 4)]
+model_calls: 4 checkpoints: 2

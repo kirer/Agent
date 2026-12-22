@@ -1,0 +1,10 @@
+session_items 5
+tasks 1
+task_events 5
+task_checkpoints 1
+model_calls 2
+tasks: [('05766a5f-6087-43b7-965e-62bce5ca669e', 'M2 checkpoint test', 'SUCCEEDED', '任务已完成（假网关）')]
+events: [(1, '05766a5f-6087-43b7-965e-62bce5ca669e', 'TASK_CREATED'), (2, '05766a5f-6087-43b7-965e-62bce5ca669e', 'TASK_STARTED'), (3, '05766a5f-6087-43b7-965e-62bce5ca669e', 'CHECKPOINT_SAVED'), (4, '05766a5f-6087-43b7-965e-62bce5ca669e', 'TASK_STARTED'), (5, '05766a5f-6087-43b7-965e-62bce5ca669e', 'TASK_COMPLETED')]
+checkpoints: [('05766a5f-6087-43b7-965e-62bce5ca669e', 1, '{"summary":"已完成第一步分析，检查点已保存"}')]
+model_calls: [('05766a5f-6087-43b7-965e-62bce5ca669e', 'PLANNER', 'fake/m2-runtime', 31, 20, 0), ('05766a5f-6087-43b7-965e-62bce5ca669e', 'PLANNER', 'fake/m2-runtime', 31, 19, 0)]
+session_types: [('ASSISTANT_MESSAGE', 3), ('TASK_CARD', 1), ('USER_MESSAGE', 1)]

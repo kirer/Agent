@@ -1,0 +1,29 @@
+package com.github.kirer.agent.orchestrator
+
+enum class SlashCommand {
+    TASKS,
+    APPROVALS,
+    SKILLS,
+    MEMORY,
+    PROFILES,
+    DOCTOR,
+    EXPORT,
+    CANCEL,
+}
+
+object SlashCommandParser {
+    fun parse(input: String): SlashCommand? {
+        val token = input.trim().substringBefore(' ').lowercase()
+        return when (token) {
+            "/tasks" -> SlashCommand.TASKS
+            "/approvals" -> SlashCommand.APPROVALS
+            "/skills" -> SlashCommand.SKILLS
+            "/memory" -> SlashCommand.MEMORY
+            "/profiles" -> SlashCommand.PROFILES
+            "/doctor" -> SlashCommand.DOCTOR
+            "/export" -> SlashCommand.EXPORT
+            "/cancel" -> SlashCommand.CANCEL
+            else -> null
+        }
+    }
+}

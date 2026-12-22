@@ -1,0 +1,81 @@
+package com.github.kirer.agent.model
+
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+data class RedactionResult(
+    val text: String,
+    val redacted: Boolean,
+)
+
+object PiiRedactor {
+    private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("""(?i)(验证码|校验码|OTP)\s*[:：]?\s*\d{4,8}""") to "<OTP_REDACTED>",
+        Regex("""(?i)(密码|口令|password|passwd)\s*[:：=]\s*\S+""") to "<PASSWORD_REDACTED>",
+        Regex("""\b\d{17}[\dXx]\b""") to "<ID_REDACTED>",
+        Regex("""\b\d{16,19}\b""") to "<BANK_CARD_REDACTED>",
+        Regex("""(?i)Bearer\s+[A-Za-z0-9._\-]+""") to "Bearer <TOKEN_REDACTED>",
+        Regex("""\bsk-[A-Za-z0-9]{8,}\b""") to "<TOKEN_REDACTED>",
+    )
+
+    fun redact(input: String): RedactionResult {
+        var text = input
+        var redacted = false
+        rules.forEach { (regex, replacement) ->
+            val next = regex.replace(text, replacement)
+            if (next != text) redacted = true
+            text = next
+        }
+        return RedactionResult(text = text, redacted = redacted)
+    }
+}
+
+sealed interface ValidationResult {
+    data class Valid(val json: JSONObject) : ValidationResult
+    data class Invalid(val reason: String) : ValidationResult
+}
+
+object SchemaValidator {
+    fun validate(content: String, schema: ResponseSchema): ValidationResult {
+        val json = runCatching { JSONObject(content) }.getOrElse {
+            return ValidationResult.Invalid("响应不是合法 JSON")
+        }
+        val missing = schema.requiredKeys.filter { !json.has(it) || json.isNull(it) }
+        if (missing.isNotEmpty()) {
+            return ValidationResult.Invalid("缺少字段: ${missing.joinToString(",")}")
+        }
+        if (schema.allowedActions.isNotEmpty()) {
+            val action = json.optString("action")
+            if (action !in schema.allowedActions) {
+                return ValidationResult.Invalid("动作不在白名单: $action")
+            }
+        }
+        return ValidationResult.Valid(json)
+    }
+}
+
+class FakeModelGateway(
+    private val delayMillis: Long = 150,
+) : ModelGateway {
+    override suspend fun complete(request: ModelRequest): ModelResponse {
+        delay(delayMillis)
+        val action = if (request.step == 0) "CHECKPOINT" else "COMPLETE"
+        val summary = if (request.step == 0) {
+            "已完成第一步分析，检查点已保存"
+        } else {
+            "任务已完成（假网关）"
+        }
+        val content = JSONObject()
+            .put("action", action)
+            .put("summary", summary)
+            .toString()
+        val inputTokens = (request.systemPrompt.length + request.trustedUserContext.length) / 4 + 16
+        val outputTokens = content.length / 4 + 8
+        return ModelResponse(
+            content = content,
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            modelId = "fake/m2-runtime",
+        )
+    }
+}

@@ -1,0 +1,26 @@
+package com.github.kirer.agent
+
+import android.app.Application
+import android.content.Context
+import com.github.kirer.agent.data.AgentRepository
+import com.github.kirer.agent.data.local.AgentDatabase
+import com.github.kirer.agent.model.FakeModelGateway
+import com.github.kirer.agent.model.ModelGateway
+import com.github.kirer.agent.runtime.RuntimeManager
+
+class AppContainer(context: Context) {
+    val database: AgentDatabase = AgentDatabase.getInstance(context)
+    val repository: AgentRepository = AgentRepository(database)
+    val modelGateway: ModelGateway = FakeModelGateway()
+    val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway)
+}
+
+class AgentApplication : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}

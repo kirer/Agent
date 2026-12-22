@@ -1,0 +1,4 @@
+tasks:
+  ('M2 checkpoint test', 'SUCCEEDED')
+  ('cancel test', 'CANCELLED')
+events: 9 checkpoints: 2 model_calls: 3 session_items: 16

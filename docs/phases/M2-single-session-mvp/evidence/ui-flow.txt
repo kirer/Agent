@@ -1,0 +1,10 @@
+M2 UI flow evidence (from uiautomator text dumps)
+1. Initial: Agent / 单会话 / 你好，我是 Agent。输入任务开始，或输入 /tasks、/doctor 查看状态。
+2. Submit "M2 checkpoint test": USER_MESSAGE -> TASK_CARD CHECKPOINTED -> summary 已完成第一步分析，检查点已保存 -> 继续任务 button.
+3. Force-stop and reopen: same CHECKPOINTED task card and 继续任务 button persisted.
+4. Tap 继续任务: TASK_CARD SUCCEEDED -> 任务已完成（假网关） -> assistant 任务完成：任务已完成（假网关）.
+5. Send /tasks: control card 任务列表 -> M2 checkpoint test · SUCCEEDED · 任务已完成（假网关）.
+6. Send /doctor: control card 设备体检 -> device Xiaomi 2201123C Android 13 (SDK 33) -> 系统无障碍 已开启 -> 通知监听 未授权 -> Shizuku 未安装 -> 最近能力探测 -> VirtualDisplay 冻结 -> Android 15 / HyperOS 未验证.
+7. Create "cancel test" then submit "second task": single active guard message 当前已有活动任务：cancel test。请继续该任务，或发送 /cancel。 No second task.
+8. Send /cancel: assistant 已取消任务：cancel test; task status CANCELLED.
+9. Reopen after seeded RUNNING task: app-start recovery produced 任务完成：任务已完成（假网关） and TASK_RECOVERING event.
