@@ -148,7 +148,11 @@ class SessionActionDispatcher(
             SlashCommand.APPROVALS -> handleApprovalsCommand()
             SlashCommand.SKILLS -> handleSkillCommand("/skills")
             SlashCommand.MEMORY -> handleMemoryCommand("/memory")
-            SlashCommand.PROFILES -> placeholder("PROFILES", "Profile", "Profile 管理在后续阶段实现。")
+            SlashCommand.PROFILES -> repository.appendControlCard(
+                "PROFILES",
+                "Profile",
+                listOf("默认 Profile · ACTIVE", "当前使用全局模型和 MCP 配置；Profile 热更新与回滚未启用。"),
+            )
             SlashCommand.EXPORT -> handleExportCommand()
             SlashCommand.REPLY -> Unit
         }

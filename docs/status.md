@@ -8,6 +8,8 @@
 
 第三轮：Echo→PAUSED_BY_USER 接线与 /doctor 打开设置按钮已接入；详见 docs/production-hardening/ACCEPTANCE-round3.md。
 
+第四轮：WorkManager 维护任务已调度，/profiles 改为实际说明卡；详见 docs/production-hardening/ACCEPTANCE-round4.md。
+
 M6 已完成，M0 到 M6 全部阶段交付完成。
 
 M6 实现提交：`381db62`。

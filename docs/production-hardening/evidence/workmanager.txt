@@ -1,0 +1,5 @@
+WorkManager device evidence
+- dumpsys jobscheduler: JOB #u0a359/1: b206b89 com.github.kirer.agent/androidx.work.impl.background.systemjob.SystemJobService
+- service: com.github.kirer.agent/androidx.work.impl.background.systemjob.SystemJobService
+- app launched after install with no FATAL EXCEPTION in logcat tail
+- /profiles -> Profile card: 默认 Profile · ACTIVE; Profile 热更新与回滚未启用。

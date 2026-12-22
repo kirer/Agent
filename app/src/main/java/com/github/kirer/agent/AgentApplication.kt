@@ -14,6 +14,7 @@ import com.github.kirer.agent.runtime.RuntimeManager
 import com.github.kirer.agent.scheduler.ResourceLockManager
 import com.github.kirer.agent.skill.SkillStore
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
+import com.github.kirer.agent.background.MaintenanceWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,5 +45,6 @@ class AgentApplication : Application() {
                 container.runtimeManager.pauseForUserIntervention()
             }
         }
+        MaintenanceWorker.schedule(this)
     }
 }

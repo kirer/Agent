@@ -57,3 +57,5 @@ ts	phase	decision	why	evidence	result
 2026-12-22T18:31:00Z	生产化	/approvals 改为真实 pending_approvals 列表；新增 continue/stop 控制词和安全红队单测	剩余平台项	docs/production-hardening/ACCEPTANCE-round2.md	verified
 2026-12-22T18:45:00Z	生产化	AgentAccessibilityService 接 EchoWindowTracker 并回调任务 PAUSED_BY_USER	剩余安全项：Echo 用户介入接线	docs/production-hardening/ACCEPTANCE-round3.md	compiled-not-e2e
 2026-12-22T18:46:00Z	生产化	/doctor 卡新增打开设置按钮，设置页权限状态 onResume 刷新	剩余平台项：体检跳转	docs/production-hardening/ACCEPTANCE-round3.md	device-ui-visible
+2026-12-22T18:55:00Z	生产化	MaintenanceWorker 用 WorkManager 每日清理过期 job_traces，设备 jobscheduler 可见	剩余平台项：WorkManager 延迟任务	docs/production-hardening/ACCEPTANCE-round4.md	verified
+2026-12-22T18:56:00Z	生产化	/profiles 显示默认 Profile 与未启用项	剩余平台项：Profile 展示	docs/production-hardening/ACCEPTANCE-round4.md	device-ui-visible
