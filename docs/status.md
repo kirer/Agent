@@ -2,13 +2,13 @@
 
 更新时间：2026-12-22
 
-M5 已完成，下一阶段是 M6 参数化 Skill 与诊断生态。
+M6 已完成，M0 到 M6 全部阶段交付完成。
 
 M5 实现提交：`7df4db3`。
 
 ## 当前阶段
 
-M0 到 M5 已完成。下一阶段是 M6 参数化 Skill 与诊断生态，尚未开始。
+M0 到 M6 全部阶段已完成。最终交付见 docs/final-acceptance.md。
 
 ## 已完成
 
@@ -33,6 +33,7 @@ M0 到 M5 已完成。下一阶段是 M6 参数化 Skill 与诊断生态，尚�
 - `EchoWindowTracker`、`AdapterRuleBundle`、`RuleBundleHotLoader`、`TakeoverDecider` 和 `VisionFallbackPolicy`。
 - M5 的 `ResourceLockManager`、`DependencyScheduler`、`ContextAssembler` 和四层记忆。
 - 多活动任务 `SELECTION_CARD`、`/memory` 管理和 `job_traces`。
+- M6 的 `SkillValidator`、`SkillRunner`、`SkillDistiller`、`SkillHealing`、`skills` 表和 `/export`。
 
 ## 已验证
 
@@ -64,6 +65,9 @@ M0 到 M5 已完成。下一阶段是 M6 参数化 Skill 与诊断生态，尚�
 - M5 真机：`task one` CHECKPOINTED 后输入 `cancel` 出现 2 个选项的选择卡；点击 `取消：task one` 后只有该任务 CANCELLED。
 - `/memory add note1` 保存成功，`/memory` 显示 `4c4affaa · SEMANTIC · user · note1`，`/memory forget 4` 删除。
 - 26 项单元测试通过，Debug 和 Release 构建通过。
+- M6 真机：`/skills demo` 创建 SKILL_CARD，DRY_RUN executed=[0,1] blockedAt=2；批准后 ACTIVE。
+- `/export` 生成 `agent-diagnostics-latest.json`（937 字节），敏感扫描通过。
+- 31 项单元测试通过，Debug 和 Release 构建通过。
 
 ## 未验证或已知限制
 
@@ -89,7 +93,7 @@ M0 到 M5 已完成。下一阶段是 M6 参数化 Skill 与诊断生态，尚�
 
 ## 下一步
 
-进入 M6。先写 `docs/phases/M6-skill-diagnostics/` 下的需求、设计和实现计划，再实现参数化 Skill、DRY_RUN、SKILL_CARD、诊断导出和 VirtualDisplay 决定。
+全阶段交付完成。未完成的方案全量生产验收项见 docs/final-acceptance.md。
 
 ## 复现命令
 
@@ -100,4 +104,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -W -n com.github.kirer.agent/.MainActivity
 ```
 
-证据见 [M5 ACCEPTANCE.md](phases/M5-concurrency-memory/ACCEPTANCE.md)、[M4 ACCEPTANCE.md](phases/M4-accessibility-driver/ACCEPTANCE.md)、[M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
+证据见 [M6 ACCEPTANCE.md](phases/M6-skill-diagnostics/ACCEPTANCE.md)、[M5 ACCEPTANCE.md](phases/M5-concurrency-memory/ACCEPTANCE.md)、[M4 ACCEPTANCE.md](phases/M4-accessibility-driver/ACCEPTANCE.md)、[M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。

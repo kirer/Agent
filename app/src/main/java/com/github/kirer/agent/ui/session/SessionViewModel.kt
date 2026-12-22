@@ -22,6 +22,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         container.notificationDriver,
         container.approvalManager,
         container.accessibilityDriver,
+        container.skillStore,
     )
 
     val items: StateFlow<List<SessionItemEntity>> = container.repository.observeSessionItems()
@@ -60,6 +61,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectOption(jobId: String) {
         runAction(SessionAction.SelectOption(jobId))
+    }
+
+    fun approveSkill(skillId: String, version: Int) {
+        runAction(SessionAction.ApproveSkill(skillId, version))
+    }
+
+    fun rejectSkill(skillId: String, version: Int) {
+        runAction(SessionAction.RejectSkill(skillId, version))
     }
 
     private fun runAction(action: SessionAction) {

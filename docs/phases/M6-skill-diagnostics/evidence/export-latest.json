@@ -1,0 +1,36 @@
+{
+  "generatedAt": "2026-12-22T09:47:29.807736Z",
+  "appName": "Agent",
+  "package": "com.github.kirer.agent",
+  "versionName": "0.1.0",
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "2201123C",
+    "androidRelease": "13",
+    "sdkInt": 33
+  },
+  "counts": {
+    "sessionItems": 59,
+    "tasks": 3,
+    "modelCalls": 5,
+    "actions": 2,
+    "memories": 0,
+    "jobTraces": 1,
+    "skills": 1
+  },
+  "taskStatuses": {
+    "SUCCEEDED": 1,
+    "WAITING_USER": 1,
+    "CANCELLED": 1
+  },
+  "capabilitySummary": {
+    "accessibility_read": "PASS",
+    "accessibility_click": "PASS",
+    "notification_listener": "PASS",
+    "remote_input_metadata": "PASS",
+    "shizuku": "BLOCKED",
+    "virtual_display": "PASS"
+  },
+  "virtualDisplayDecision": "frozen: M1 createVirtualDisplay works on Android 13, production path disabled",
+  "redaction": "counts and status summaries only; no message text, reply text, tokens or credentials"
+}

@@ -1,0 +1,2 @@
+skills [('demo.message_reply', 1, 'USER_APPROVAL', 1, 2)]
+skills_json [('[{"name":"message","type":"String","required":true}]', '["sent_text"]', '[{"index":0,"action":"OPEN_SCREEN","locator":"chat","paramName":null,"isFinalSubmit":false},{"index":1,"action":"TYPE_TEXT","locator":"input_field","paramName":"message","isFinalSubmit":false},{"index":2,"action":"SUBMIT","locator":"send_button","paramName":null,"isFinalSubmit":true}]')]

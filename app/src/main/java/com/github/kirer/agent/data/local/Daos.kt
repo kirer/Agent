@@ -93,6 +93,9 @@ interface ModelCallDao {
 
     @Query("SELECT * FROM model_calls WHERE job_id = :jobId ORDER BY created_at ASC")
     suspend fun getCallsForJob(jobId: String): List<ModelCallEntity>
+
+    @Query("SELECT COUNT(*) FROM model_calls")
+    suspend fun count(): Int
 }
 
 @Dao
@@ -117,6 +120,9 @@ interface ApprovalDao {
 
     @Query("SELECT * FROM action_executions ORDER BY created_at ASC")
     fun observeActions(): Flow<List<ActionExecutionEntity>>
+
+    @Query("SELECT COUNT(*) FROM action_executions")
+    suspend fun countActions(): Int
 }
 
 @Dao
@@ -147,4 +153,22 @@ interface JobTraceDao {
 
     @Query("DELETE FROM job_traces WHERE expires_at IS NOT NULL AND expires_at < :now")
     suspend fun deleteExpired(now: Long): Int
+}
+
+@Dao
+interface SkillDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(skill: SkillEntity)
+
+    @Query("SELECT * FROM skills WHERE skill_id = :skillId AND version = :version LIMIT 1")
+    suspend fun getSkill(skillId: String, version: Int): SkillEntity?
+
+    @Query("SELECT * FROM skills WHERE skill_id = :skillId ORDER BY version DESC LIMIT 1")
+    suspend fun getLatest(skillId: String): SkillEntity?
+
+    @Query("SELECT * FROM skills ORDER BY skill_id ASC, version DESC")
+    suspend fun getAll(): List<SkillEntity>
+
+    @Query("SELECT COUNT(*) FROM skills")
+    suspend fun count(): Int
 }

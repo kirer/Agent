@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ModelCallEntity::class,
         MemoryEntity::class,
         JobTraceEntity::class,
+        SkillEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(AgentTypeConverters::class)
@@ -36,6 +37,8 @@ abstract class AgentDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
 
     abstract fun jobTraceDao(): JobTraceDao
+
+    abstract fun skillDao(): SkillDao
 
     companion object {
         private const val DATABASE_NAME = "agent.db"
@@ -118,13 +121,38 @@ abstract class AgentDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `skills` (" +
+                        "`skill_id` TEXT NOT NULL, " +
+                        "`version` INTEGER NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`lifecycle_state` TEXT NOT NULL, " +
+                        "`app_version_range` TEXT NOT NULL, " +
+                        "`input_schema_json` TEXT NOT NULL, " +
+                        "`output_bindings_json` TEXT NOT NULL, " +
+                        "`steps_json` TEXT NOT NULL, " +
+                        "`dry_run_passed` INTEGER NOT NULL, " +
+                        "`fail_streak` INTEGER NOT NULL, " +
+                        "`dry_run_stop_step` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`skill_id`, `version`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_skills_lifecycle_state` " +
+                        "ON `skills` (`lifecycle_state`)",
+                )
+            }
+        }
+
         fun getInstance(context: Context): AgentDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AgentDatabase::class.java,
                     DATABASE_NAME,
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
         }
     }

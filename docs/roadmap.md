@@ -12,7 +12,7 @@
 | M3 | Phase 2 | 高安全通知闭环 | 已完成 |
 | M4 | Phase 3 | 前台 GUI Driver 与触控礼让 | 已完成 |
 | M5 | Phase 4 | 并发调度、上下文隔离与记忆 | 已完成 |
-| M6 | Phase 5 | 参数化 Skill 与诊断生态 | 下一步 |
+| M6 | Phase 5 | 参数化 Skill 与诊断生态 | 已完成 |
 
 状态在 [status.md](status.md) 维护。上表只说明阶段顺序。
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## M6 参数化 Skill 与诊断生态
+
+- 数据库版本 4，新增 `skills` 表。
+- `SkillValidator`、`SkillRunner`、`SkillDistiller`、`SkillHealing`、`SkillLifecyclePolicy`。
+- `/skills demo` 创建演示 Skill，DRY_RUN 停在最终提交前，`SKILL_CARD` 批准后 ACTIVE。
+- `/export` 写脱敏诊断 JSON，只有计数和状态摘要。
+- VirtualDisplay 生产路线保持冻结。
+- 31 项单元测试通过，Debug 和 Release 构建通过。
+
 ## M5 并发调度、上下文隔离与记忆
 
 - 数据库版本 3：`memories` 和 `job_traces`。

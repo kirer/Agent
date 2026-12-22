@@ -1,0 +1,11 @@
+M6 device evidence
+1. M6 installed over M5 DB: user_version=4, skills table exists, tasks preserved.
+2. /skills demo -> SKILL_CARD 审批 Skill：演示消息回复:
+   skill demo.message_reply v1; inputSchema message:String required; outputBindings sent_text;
+   dryRun: DRY_RUN 停在最终提交步之前; executed=[0, 1]; blockedAt=2; lifecycle USER_APPROVAL;
+   buttons 批准 Skill / 拒绝 Skill.
+3. Tap 批准 Skill -> 已批准并激活：demo.message_reply v1 ACTIVE; DB skills lifecycle_state ACTIVE, dry_run_passed=1.
+4. /skills -> Skill 列表: demo.message_reply v1 · ACTIVE · dryRunPassed=true.
+5. /export -> 诊断导出: agent-diagnostics-latest.json, 937 bytes, 已脱敏.
+6. export-latest.json contains counts and capability summary; sensitive scan for hello/note1/task one/m1_reply/replyText all false.
+7. virtualDisplayDecision field = frozen: M1 createVirtualDisplay works on Android 13, production path disabled.

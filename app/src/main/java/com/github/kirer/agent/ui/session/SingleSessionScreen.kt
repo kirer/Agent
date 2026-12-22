@@ -95,6 +95,8 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                         onReject = viewModel::reject,
                         onReconcile = viewModel::resolveReconciliation,
                         onSelect = viewModel::selectOption,
+                        onApproveSkill = viewModel::approveSkill,
+                        onRejectSkill = viewModel::rejectSkill,
                     )
                 }
             }
@@ -139,12 +141,22 @@ private fun SessionItemRow(
     onReject: (String) -> Unit,
     onReconcile: (String, Boolean) -> Unit,
     onSelect: (String) -> Unit,
+    onApproveSkill: (String, Int) -> Unit,
+    onRejectSkill: (String, Int) -> Unit,
 ) {
     when (item.type) {
         SessionItemType.USER_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), true)
         SessionItemType.ASSISTANT_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), false)
         SessionItemType.TASK_CARD -> TaskCard(item, onContinue)
-        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(item, onApprove, onReject, onReconcile, onSelect)
+        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(
+            item,
+            onApprove,
+            onReject,
+            onReconcile,
+            onSelect,
+            onApproveSkill,
+            onRejectSkill,
+        )
     }
 }
 
@@ -213,6 +225,8 @@ private fun ControlCard(
     onReject: (String) -> Unit,
     onReconcile: (String, Boolean) -> Unit,
     onSelect: (String) -> Unit,
+    onApproveSkill: (String, Int) -> Unit,
+    onRejectSkill: (String, Int) -> Unit,
 ) {
     val context = LocalContext.current
     val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
@@ -261,6 +275,14 @@ private fun ControlCard(
                         OutlinedButton(onClick = { onSelect(option.jobId) }) {
                             Text(option.label)
                         }
+                    }
+                }
+
+                "SKILL_CARD" -> payload.skillId?.let { skillId ->
+                    val version = payload.skillVersion ?: 0
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onApproveSkill(skillId, version) }) { Text("批准 Skill") }
+                        OutlinedButton(onClick = { onRejectSkill(skillId, version) }) { Text("拒绝 Skill") }
                     }
                 }
             }

@@ -6,6 +6,7 @@ import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.data.SelectionOption
 import com.github.kirer.agent.data.local.MemoryEntity
 import com.github.kirer.agent.diagnostics.DoctorChecker
+import com.github.kirer.agent.diagnostics.RedactedBundleExporter
 import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.execution.AccessibilityDriver
 import com.github.kirer.agent.execution.ActionExpectation
@@ -19,6 +20,11 @@ import com.github.kirer.agent.policy.ApprovalOutcome
 import com.github.kirer.agent.policy.ApprovalRequestOutcome
 import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.runtime.RuntimeManager
+import com.github.kirer.agent.skill.SkillDemo
+import com.github.kirer.agent.skill.SkillLifecycleState
+import com.github.kirer.agent.skill.SkillRunner
+import com.github.kirer.agent.skill.SkillStore
+import com.github.kirer.agent.skill.SkillValidator
 import java.util.UUID
 
 sealed interface SessionAction {
@@ -28,6 +34,8 @@ sealed interface SessionAction {
     data class RejectAction(val approvalId: String) : SessionAction
     data class ResolveReconciliation(val actionId: String, val sent: Boolean) : SessionAction
     data class SelectOption(val jobId: String) : SessionAction
+    data class ApproveSkill(val skillId: String, val version: Int) : SessionAction
+    data class RejectSkill(val skillId: String, val version: Int) : SessionAction
 }
 
 class SessionActionDispatcher(
@@ -37,6 +45,7 @@ class SessionActionDispatcher(
     private val notificationDriver: NotificationDriver,
     private val approvalManager: ApprovalManager,
     private val accessibilityDriver: AccessibilityDriver,
+    private val skillStore: SkillStore,
 ) {
     private val replyPattern = Regex("^/reply\\s+(\\d+)\\s+(.+)$", RegexOption.IGNORE_CASE)
 
@@ -48,6 +57,8 @@ class SessionActionDispatcher(
             is SessionAction.RejectAction -> handleReject(action.approvalId)
             is SessionAction.ResolveReconciliation -> handleReconcile(action.actionId, action.sent)
             is SessionAction.SelectOption -> handleSelectOption(action.jobId)
+            is SessionAction.ApproveSkill -> handleApproveSkill(action.skillId, action.version)
+            is SessionAction.RejectSkill -> handleRejectSkill(action.skillId, action.version)
         }
     }
 
@@ -73,6 +84,10 @@ class SessionActionDispatcher(
                 handleReplyCommand(text)
             } else if (command == SlashCommand.MEMORY) {
                 handleMemoryCommand(text)
+            } else if (command == SlashCommand.SKILLS) {
+                handleSkillCommand(text)
+            } else if (command == SlashCommand.EXPORT) {
+                handleExportCommand()
             } else {
                 handleSlash(command)
             }
@@ -111,10 +126,10 @@ class SessionActionDispatcher(
 
             SlashCommand.NOTIFICATIONS -> handleNotificationsCommand()
             SlashCommand.APPROVALS -> placeholder("APPROVALS", "待审批", "暂无待审批。审批流在 M3 实现。")
-            SlashCommand.SKILLS -> placeholder("SKILLS", "Skill", "Skill 引擎在 M6 实现。")
+            SlashCommand.SKILLS -> handleSkillCommand("/skills")
             SlashCommand.MEMORY -> handleMemoryCommand("/memory")
             SlashCommand.PROFILES -> placeholder("PROFILES", "Profile", "Profile 管理在后续阶段实现。")
-            SlashCommand.EXPORT -> placeholder("EXPORT", "诊断导出", "脱敏诊断包在 M6 实现。")
+            SlashCommand.EXPORT -> handleExportCommand()
             SlashCommand.REPLY -> Unit
         }
     }
@@ -318,6 +333,84 @@ class SessionActionDispatcher(
                 "package=${snapshot.packageName} expectedTextFound=${snapshot.expectedTextFound}",
                 "verify=${verified.verified} (${verified.detail})",
             ),
+        )
+    }
+
+    private suspend fun handleSkillCommand(raw: String) {
+        val args = raw.trim().removePrefix("/skills").trim()
+        when {
+            args.isEmpty() -> {
+                val skills = skillStore.list()
+                val lines = if (skills.isEmpty()) {
+                    listOf("暂无 Skill。使用 /skills demo 创建演示参数化 Skill。")
+                } else {
+                    skills.map { skill ->
+                        "${skill.skillId} v${skill.version} · ${skill.lifecycleState} · dryRunPassed=${skill.dryRunPassed}"
+                    }
+                }
+                repository.appendControlCard("SKILLS", "Skill 列表", lines)
+            }
+
+            args.equals("demo", ignoreCase = true) -> {
+                val base = SkillDemo.messageReply()
+                val validation = SkillValidator.validate(base)
+                if (!validation.valid) {
+                    repository.appendAssistantMessage("演示 Skill 校验失败：${validation.errors.joinToString("; ")}")
+                    return
+                }
+                val dryRun = SkillRunner.runDryRun(base, mapOf("message" to "hello m6"))
+                if (!dryRun.passed) {
+                    repository.appendAssistantMessage("演示 Skill DRY_RUN 未通过：${dryRun.message}")
+                    return
+                }
+                val waiting = base.copy(
+                    lifecycleState = SkillLifecycleState.USER_APPROVAL,
+                    dryRunPassed = true,
+                )
+                skillStore.save(waiting)
+                repository.appendControlCard(
+                    "SKILL_CARD",
+                    "审批 Skill：${waiting.name}",
+                    listOf(
+                        "skill: ${waiting.skillId} v${waiting.version}",
+                        "inputSchema: message:String required",
+                        "outputBindings: ${waiting.outputs.joinToString(",")}",
+                        "dryRun: ${dryRun.message}; executed=${dryRun.executedSteps}; blockedAt=${dryRun.blockedAt}",
+                        "lifecycle: ${waiting.lifecycleState}",
+                    ),
+                    skillId = waiting.skillId,
+                    skillVersion = waiting.version,
+                )
+            }
+
+            else -> repository.appendAssistantMessage("用法：/skills | /skills demo")
+        }
+    }
+
+    private suspend fun handleApproveSkill(skillId: String, version: Int) {
+        val updated = skillStore.approve(skillId, version)
+        if (updated == null) {
+            repository.appendAssistantMessage("Skill 当前不可批准：$skillId v$version")
+        } else {
+            repository.appendAssistantMessage("Skill 已批准并激活：${updated.skillId} v${updated.version} ${updated.lifecycleState}")
+        }
+    }
+
+    private suspend fun handleRejectSkill(skillId: String, version: Int) {
+        val updated = skillStore.reject(skillId, version)
+        if (updated == null) {
+            repository.appendAssistantMessage("Skill 未找到：$skillId v$version")
+        } else {
+            repository.appendAssistantMessage("Skill 已拒绝：${updated.skillId} v${updated.version}")
+        }
+    }
+
+    private suspend fun handleExportCommand() {
+        val result = RedactedBundleExporter.export(context, repository)
+        repository.appendControlCard(
+            "EXPORT",
+            "诊断导出",
+            listOf("文件: ${result.fileName}", "大小: ${result.bytes} 字节", "已脱敏，不含消息正文、回复文本、token 或凭据"),
         )
     }
 }

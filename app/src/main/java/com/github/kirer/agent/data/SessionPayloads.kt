@@ -19,6 +19,8 @@ data class ControlCardPayload(
     val reconcileId: String? = null,
     val packageName: String? = null,
     val options: List<SelectionOption> = emptyList(),
+    val skillId: String? = null,
+    val skillVersion: Int? = null,
 )
 
 data class SelectionOption(val label: String, val jobId: String)
@@ -46,6 +48,8 @@ object SessionPayloads {
         reconcileId: String? = null,
         packageName: String? = null,
         options: List<SelectionOption>? = null,
+        skillId: String? = null,
+        skillVersion: Int? = null,
     ): String = JSONObject()
         .put("kind", kind)
         .put("title", title)
@@ -62,6 +66,8 @@ object SessionPayloads {
                     }
                 },
             )
+            if (skillId != null) put("skillId", skillId)
+            if (skillVersion != null) put("skillVersion", skillVersion)
         }
         .toString()
 
@@ -102,6 +108,8 @@ object SessionPayloads {
                         }
                     }
                 }.orEmpty(),
+                skillId = json.optString("skillId").takeIf { it.isNotBlank() },
+                skillVersion = json.optInt("skillVersion", -1).takeIf { it >= 0 },
             )
         }.getOrNull()
     }

@@ -10,6 +10,7 @@ import com.github.kirer.agent.model.ModelTier
 import com.github.kirer.agent.policy.DispatchState
 import com.github.kirer.agent.policy.ReconcileStatus
 import com.github.kirer.agent.policy.RiskLevel
+import com.github.kirer.agent.skill.SkillLifecycleState
 
 enum class SessionItemType {
     USER_MESSAGE,
@@ -247,4 +248,34 @@ data class JobTraceEntity(
     val createdAt: Long,
     @ColumnInfo(name = "expires_at")
     val expiresAt: Long? = null,
+)
+
+@Entity(
+    tableName = "skills",
+    primaryKeys = ["skill_id", "version"],
+    indices = [Index(value = ["lifecycle_state"])],
+)
+data class SkillEntity(
+    @ColumnInfo(name = "skill_id")
+    val skillId: String,
+    val version: Int,
+    val name: String,
+    @ColumnInfo(name = "lifecycle_state")
+    val lifecycleState: SkillLifecycleState,
+    @ColumnInfo(name = "app_version_range")
+    val appVersionRange: String,
+    @ColumnInfo(name = "input_schema_json")
+    val inputSchemaJson: String,
+    @ColumnInfo(name = "output_bindings_json")
+    val outputBindingsJson: String,
+    @ColumnInfo(name = "steps_json")
+    val stepsJson: String,
+    @ColumnInfo(name = "dry_run_passed")
+    val dryRunPassed: Boolean,
+    @ColumnInfo(name = "fail_streak")
+    val failStreak: Int,
+    @ColumnInfo(name = "dry_run_stop_step")
+    val dryRunStopStep: Int,
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long,
 )

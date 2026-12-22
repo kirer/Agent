@@ -7,6 +7,7 @@ import com.github.kirer.agent.model.ModelTier
 import com.github.kirer.agent.policy.DispatchState
 import com.github.kirer.agent.policy.ReconcileStatus
 import com.github.kirer.agent.policy.RiskLevel
+import com.github.kirer.agent.skill.SkillLifecycleState
 
 class AgentTypeConverters {
     @TypeConverter
@@ -50,4 +51,10 @@ class AgentTypeConverters {
 
     @TypeConverter
     fun toMemoryLayer(value: String): MemoryLayer = MemoryLayer.valueOf(value)
+
+    @TypeConverter
+    fun fromSkillLifecycleState(value: SkillLifecycleState): String = value.name
+
+    @TypeConverter
+    fun toSkillLifecycleState(value: String): SkillLifecycleState = SkillLifecycleState.valueOf(value)
 }

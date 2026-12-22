@@ -14,6 +14,8 @@ import com.github.kirer.agent.data.local.ModelCallEntity
 import com.github.kirer.agent.data.local.SessionDao
 import com.github.kirer.agent.data.local.SessionItemEntity
 import com.github.kirer.agent.data.local.SessionItemType
+import com.github.kirer.agent.data.local.SkillDao
+import com.github.kirer.agent.data.local.SkillEntity
 import com.github.kirer.agent.data.local.TaskCheckpointEntity
 import com.github.kirer.agent.data.local.TaskDao
 import com.github.kirer.agent.data.local.TaskEntity
@@ -32,6 +34,7 @@ class AgentRepository(private val database: AgentDatabase) {
     private val approvalDao: ApprovalDao = database.approvalDao()
     private val memoryDao: MemoryDao = database.memoryDao()
     private val jobTraceDao: JobTraceDao = database.jobTraceDao()
+    private val skillDao: SkillDao = database.skillDao()
 
     fun observeSessionItems(): Flow<List<SessionItemEntity>> =
         sessionDao.observeSession(AppIdentity.MAIN_SESSION_ID)
@@ -58,6 +61,8 @@ class AgentRepository(private val database: AgentDatabase) {
         reconcileId: String? = null,
         packageName: String? = null,
         options: List<SelectionOption>? = null,
+        skillId: String? = null,
+        skillVersion: Int? = null,
     ): SessionItemEntity {
         return database.withTransaction {
             val item = SessionItemEntity(
@@ -74,6 +79,8 @@ class AgentRepository(private val database: AgentDatabase) {
                     reconcileId = reconcileId,
                     packageName = packageName,
                     options = options,
+                    skillId = skillId,
+                    skillVersion = skillVersion,
                 ),
                 updatedAt = System.currentTimeMillis(),
             )
@@ -216,6 +223,24 @@ class AgentRepository(private val database: AgentDatabase) {
     suspend fun countJobTraces(): Int = jobTraceDao.count()
 
     suspend fun deleteExpiredJobTraces(now: Long): Int = jobTraceDao.deleteExpired(now)
+
+    suspend fun upsertSkill(skill: SkillEntity) {
+        skillDao.upsert(skill)
+    }
+
+    suspend fun getSkill(skillId: String, version: Int): SkillEntity? = skillDao.getSkill(skillId, version)
+
+    suspend fun getLatestSkill(skillId: String): SkillEntity? = skillDao.getLatest(skillId)
+
+    suspend fun getSkills(): List<SkillEntity> = skillDao.getAll()
+
+    suspend fun countSkills(): Int = skillDao.count()
+
+    suspend fun countSessionItems(): Int = sessionDao.count(AppIdentity.MAIN_SESSION_ID)
+
+    suspend fun countModelCalls(): Int = modelCallDao.count()
+
+    suspend fun countActions(): Int = approvalDao.countActions()
 
     suspend fun cancelTask(jobId: String): Boolean {
         return database.withTransaction {
