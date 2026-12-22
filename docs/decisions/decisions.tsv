@@ -11,3 +11,10 @@ ts	phase	decision	why	evidence	result
 2026-12-22T08:46:00Z	M0	自适应图标保留在 mipmap-anydpi-v26 并接受 ObsoleteSdkInt 警告	移到 mipmap-anydpi 后 AAPT 找不到资源，回退后构建通过	docs/phases/M0-engineering-baseline/IMPLEMENTATION.md	accepted
 2026-12-22T08:48:00Z	M0	小米 12 安装时开启 USB安装 并确认系统提示	未开启时 adb install 返回 INSTALL_FAILED_USER_RESTRICTED，确认后返回 Success	docs/phases/M0-engineering-baseline/ACCEPTANCE.md	verified
 2026-12-22T08:52:00Z	M0	M0 验收通过，进入 M1 前交接	构建、测试、lint、真机安装启动和文档已完成	docs/phases/M0-engineering-baseline/ACCEPTANCE.md	verified
+2026-12-22T09:00:00Z	M1	RemoteInput 测试通知的 PendingIntent 改为可变	不可变 PendingIntent 被系统拒绝并导致应用崩溃	docs/phases/M1-capability-probes/IMPLEMENTATION.md	verified
+2026-12-22T09:03:00Z	M1	无障碍读树、点击、通知监听和 RemoteInput 元数据在小米 12 上通过	真实探针输出与截图证明当前设备能力	docs/phases/M1-capability-probes/ACCEPTANCE.md	verified
+2026-12-22T09:03:00Z	M1	Shizuku 标记 BLOCKED，不作为后续主路径依赖	设备未安装 Shizuku 且 Binder 不可用	docs/phases/M1-capability-probes/evidence/capability-report.json	blocked
+2026-12-22T09:03:00Z	M1	VirtualDisplay 只证明私有虚拟屏可创建，生产路线保持冻结	创建成功不代表输入和自动化可用	docs/phases/M1-capability-probes/ACCEPTANCE.md	accepted
+2026-12-22T09:03:00Z	M1	Android 13 上 FLAG_SECURE 阻断截图但未阻断无障碍读树，自动检测未验证	截图文件为 0 字节，节点树仍可读，nodes=13	docs/phases/M1-capability-probes/evidence/secure-screenshot.txt	unverified
+2026-12-22T09:04:00Z	M1	探针只存在于 debug manifest 和 Debug 构建	Release 不能暴露测试组件	docs/phases/M1-capability-probes/ACCEPTANCE.md	verified
+2026-12-22T09:05:00Z	M1	探针结束后恢复设备原有无障碍和通知监听设置	减少对用户设备的影响	docs/phases/M1-capability-probes/evidence/device-settings.txt	restored

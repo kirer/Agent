@@ -1,0 +1,6 @@
+originalAccessibility=com.boyai.auma/com.google.android.accessibility.selecttospeak.SelectToSpeakService
+originalNotificationListeners=com.xiaomi.barrage/com.xiaomi.barrage.service.NotificationMonitorService:com.miui.securitycenter/com.miui.bubbles.services.BubblesNotificationListenerService:com.zhenxi.hunter/com.zhenxi.hunter.check.notification.HunterNotificationListenerService
+restoredAccessibility=com.boyai.auma/com.google.android.accessibility.selecttospeak.SelectToSpeakService
+restoredNotificationListeners=com.xiaomi.barrage/com.xiaomi.barrage.service.NotificationMonitorService:com.miui.securitycenter/com.miui.bubbles.services.BubblesNotificationListenerService:com.zhenxi.hunter/com.zhenxi.hunter.check.notification.HunterNotificationListenerService
+restoredMatch=True
+usbInstallRemainsEnabledFromM0=true

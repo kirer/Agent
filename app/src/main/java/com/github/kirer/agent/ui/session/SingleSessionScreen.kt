@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.github.kirer.agent.BuildConfig
 import com.github.kirer.agent.core.AppIdentity
+import com.github.kirer.agent.probe.ProbePanel
 
 @Composable
 fun SingleSessionScreen() {
@@ -25,8 +30,9 @@ fun SingleSessionScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column {
                 Text(
@@ -51,6 +57,10 @@ fun SingleSessionScreen() {
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (BuildConfig.DEBUG) {
+                HorizontalDivider()
+                ProbePanel()
             }
             Text(
                 text = "包名 ${AppIdentity.PACKAGE_NAME}\n会话 ${AppIdentity.MAIN_SESSION_ID}",

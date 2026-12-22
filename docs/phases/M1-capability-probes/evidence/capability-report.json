@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-22T09:01:09.555353Z",
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "2201123C",
+    "device": "cupid",
+    "androidRelease": "13",
+    "sdkInt": 33,
+    "buildIncremental": "V14.0.22.12.5.DEV"
+  },
+  "results": [
+    {
+      "id": "accessibility_read",
+      "title": "无障碍读取节点树",
+      "status": "PASS",
+      "detail": "nodes=49, clickable=8, package=com.github.kirer.agent, targetVisible=true",
+      "evidence": "ProbeAccessibilityService.snapshotActiveWindow"
+    },
+    {
+      "id": "accessibility_click",
+      "title": "无障碍点击",
+      "status": "PASS",
+      "detail": "actionAccepted=true, targetHits=3->4",
+      "evidence": "ProbeAccessibilityService.clickNodeByText"
+    },
+    {
+      "id": "notification_listener",
+      "title": "通知监听",
+      "status": "PASS",
+      "detail": "notifications=13, actions=1, remoteInputActions=1",
+      "evidence": "ProbeNotificationListenerService.summarizeActiveNotifications"
+    },
+    {
+      "id": "remote_input_metadata",
+      "title": "RemoteInput 元数据",
+      "status": "PASS",
+      "detail": "remoteInputActions=1",
+      "evidence": "Notification.Action.remoteInputs"
+    },
+    {
+      "id": "shizuku",
+      "title": "Shizuku",
+      "status": "BLOCKED",
+      "detail": "Shizuku 应用未安装（moe.shizuku.privileged.api）",
+      "evidence": "PackageManager"
+    },
+    {
+      "id": "virtual_display",
+      "title": "VirtualDisplay",
+      "status": "PASS",
+      "detail": "displayId=8, 320x240, density=160",
+      "evidence": "DisplayManager.createVirtualDisplay"
+    }
+  ]
+}

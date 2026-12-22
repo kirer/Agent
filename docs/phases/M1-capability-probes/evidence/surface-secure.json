@@ -1,0 +1,6 @@
+{
+  "mode": "secure",
+  "status": "UNVERIFIED",
+  "detail": "FLAG_SECURE 已设置；Android 33 下无障碍仍可读取节点树，nodes=13, expectedTextFound=true。当前 Android 13 缺少截图安全错误码，FLAG_SECURE 自动识别保持未验证。",
+  "timestamp": "2026-12-22T09:03:21.634893Z"
+}

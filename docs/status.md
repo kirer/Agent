@@ -2,11 +2,11 @@
 
 更新时间：2026-12-22
 
-M0 实现提交：`f9f75b7`。本文件的最终更新是交接文档提交。
+M1 已完成，下一阶段是 M2。
 
 ## 当前阶段
 
-M0 工程与协作基线已完成。下一阶段是 M1 真机能力探针与设备能力矩阵，尚未开始。
+M0 工程与协作基线和 M1 真机能力探针已完成。下一阶段是 M2 单会话内核 MVP，尚未开始。
 
 ## 已完成
 
@@ -17,6 +17,10 @@ M0 工程与协作基线已完成。下一阶段是 M1 真机能力探针与设�
 - 应用名 `Agent`，包名 `com.github.kirer.agent`，唯一 `MainActivity` 和单会话占位界面。
 - 单元测试 2 项通过，`lintDebug` 通过，`assembleDebug` 通过。
 - 小米 12 真机安装、冷启动、前台 Activity 和截图证据。
+- M1 能力探针、能力矩阵、调试专用安全窗口和 WebView 探针。
+- 无障碍读树、无障碍点击、通知监听和 RemoteInput 元数据在小米 12 上通过。
+- 切后台和 10 秒息屏期间进程存活，强杀后进程结束。
+- Release 构建排除探针组件。
 
 ## 已验证
 
@@ -25,10 +29,20 @@ M0 工程与协作基线已完成。下一阶段是 M1 真机能力探针与设�
 - APK 包名 `com.github.kirer.agent`，应用标签 `Agent`，版本 `0.1.0`，`compileSdk 36`，`targetSdk 35`。
 - 小米 12，型号 `2201123C`，Android 13，MIUI 14，构建号 `V14.0.22.12.5.DEV`。
 - 设备冷启动 `Status: ok`，前台 Activity 为 `com.github.kirer.agent/.MainActivity`。
+- 无障碍读取节点树 49 个节点，点击目标计数 `3->4`。
+- 通知监听活动通知 13 条，动作 1 个，RemoteInput 动作 1 个。
+- WebView 测试文本可读，节点 16 个，可点击节点 1 个。
+- `DisplayManager.createVirtualDisplay` 创建私有 320x240 虚拟屏成功并释放。
+- `scripts/probe-keepalive.ps1` 在 HOME、10 秒息屏和亮屏后 PID 不变；强杀后 PID 为空。
+- 探针结束后已恢复设备原有无障碍和通知监听设置。
 
 ## 未验证或已知限制
 
 - Android 15 和 HyperOS 专项能力未验证。当前只有 Android 13、MIUI 14 设备。
+- Shizuku 未安装，标记 BLOCKED。
+- Android 13 上 `FLAG_SECURE` 自动识别未验证。截图被阻断，但无障碍树仍可读。
+- 真实第三方通知回复发送未验证，M1 只验证 RemoteInput 元数据。
+- WebView 节点可读只代表当前测试页面和系统 WebView 版本，不代表所有 WebView、Flutter 或 Canvas 页面。
 - GitHub Actions 工作流尚未在远端运行。
 - POSIX 脚本已通过 Git sh 语法检查，尚未在 macOS 或 Linux 实机运行。
 - Room 只有依赖和构建接线，业务 schema 与迁移在 M2 落地。
@@ -37,7 +51,7 @@ M0 工程与协作基线已完成。下一阶段是 M1 真机能力探针与设�
 
 ## 下一步
 
-进入 M1。先写 `docs/phases/M1-capability-probes/` 下的需求、设计和实现计划，再实现能力探针，在小米 12 上记录 PASS、FAIL、BLOCKED 或 UNVERIFIED。
+进入 M2。先写 `docs/phases/M2-single-session-mvp/` 下的需求、设计和实现计划，再实现单会话内核。
 
 ## 复现命令
 
@@ -48,4 +62,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -W -n com.github.kirer.agent/.MainActivity
 ```
 
-证据见 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
+证据见 [M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。

@@ -1,0 +1,6 @@
+initialPid=23043
+afterHomePid=23043
+afterScreenOffPid=23043
+afterWakePid=23043
+afterForceStopPid=
+Observation only: compare PID survival and record device limits. Force-stop is expected to end the process.

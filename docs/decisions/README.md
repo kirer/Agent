@@ -10,5 +10,6 @@ ADR 记录会影响多个阶段或跨机器复现的选择。编号只增不减�
 | [ADR-0004](ADR-0004-reproducible-collaboration.md) | 跨电脑复现与协作文档 | 已接受 |
 | [ADR-0005](ADR-0005-model-gateway-boundary.md) | 模型网关边界 | 已接受 |
 | [ADR-0006](ADR-0006-compile-sdk-36.md) | 编译 SDK 使用 36 | 已接受，取代 ADR-0002 的 compileSdk 部分 |
+| [ADR-0007](ADR-0007-capability-probe-boundaries.md) | 能力探针边界与阶段结论 | 已接受 |
 
 运行决策日志在 [decisions.tsv](decisions.tsv)。

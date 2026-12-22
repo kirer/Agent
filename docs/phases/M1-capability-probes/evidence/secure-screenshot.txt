@@ -1,0 +1,4 @@
+capturedAt=12/22/2026 17:05:30.ToString('o')
+screencapOnSecureWindow=adb shell screencap -p /sdcard/agent-secure.png
+fileSizeBytes=0
+conclusion=FLAG_SECURE blocked screen capture; accessibility tree still readable with nodes=13 and expectedTextFound=true
