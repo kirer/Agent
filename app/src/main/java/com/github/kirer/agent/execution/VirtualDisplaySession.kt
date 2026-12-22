@@ -12,6 +12,7 @@ import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -72,8 +73,12 @@ class VirtualDisplaySession(
             if (!result.contains("Starting:") && !result.contains("Status: ok")) error(result)
             return@runCatching Unit
         }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
-        context.startActivity(intent, options)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+            context.startActivity(intent, options)
+        } else {
+            error("Android 8.0+ is required for launchDisplayId fallback")
+        }
     }
 
     fun capture(): Bitmap? = lastFrame.get()

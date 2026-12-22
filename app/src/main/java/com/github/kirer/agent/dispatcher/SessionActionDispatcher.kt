@@ -24,6 +24,7 @@ import com.github.kirer.agent.policy.ApprovalOutcome
 import com.github.kirer.agent.policy.ApprovalRequestOutcome
 import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.runtime.RuntimeManager
+import com.github.kirer.agent.orchestrator.OrchestratorAgent
 import com.github.kirer.agent.skill.SkillDemo
 import com.github.kirer.agent.skill.SkillLifecycleState
 import com.github.kirer.agent.skill.SkillRunner
@@ -50,6 +51,7 @@ class SessionActionDispatcher(
     private val approvalManager: ApprovalManager,
     private val accessibilityDriver: AccessibilityDriver,
     private val skillStore: SkillStore,
+    private val orchestratorAgent: OrchestratorAgent,
 ) {
     private val replyPattern = Regex("^/reply\\s+(\\d+)\\s+(.+)$", RegexOption.IGNORE_CASE)
 
@@ -70,6 +72,7 @@ class SessionActionDispatcher(
         val text = raw.trim()
         if (text.isEmpty()) return
         repository.appendUserMessage(text)
+        if (!text.startsWith("/") && orchestratorAgent.dispatch(text)) return
         if (BuildConfig.DEBUG && text.equals("/m4probe", ignoreCase = true)) {
             handleM4Probe()
             return

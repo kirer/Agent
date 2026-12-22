@@ -8,6 +8,7 @@ import com.github.kirer.agent.data.settings.AppSettings
 import com.github.kirer.agent.execution.AccessibilityDriver
 import com.github.kirer.agent.model.ModelGateway
 import com.github.kirer.agent.model.OpenAiCompatibleModelGateway
+import com.github.kirer.agent.orchestrator.OrchestratorAgent
 import com.github.kirer.agent.notification.NotificationDriver
 import com.github.kirer.agent.policy.ApprovalManager
 import com.github.kirer.agent.runtime.RuntimeManager
@@ -40,6 +41,7 @@ class AppContainer(context: Context) {
     val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
     val accessibilityDriver: AccessibilityDriver = AccessibilityDriver()
     val skillStore: SkillStore = SkillStore(repository)
+    val orchestratorAgent: OrchestratorAgent = OrchestratorAgent(context.applicationContext, repository)
 }
 
 class AgentApplication : Application() {

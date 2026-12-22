@@ -2,6 +2,8 @@
 
 更新时间：2026-12-22
 
+端到端纠正已完成：主会话发送“帮我搜下洗碗机价格”后，OrchestratorAgent 派 jobId 子任务，TaobaoPriceSubagent 在 displayId=16 虚拟屏经 Shizuku 打开淘宝，ADBKeyboard 输入“洗碗机”，视觉返回可见价格，任务 SUCCEEDED。见 `docs/production-hardening/ACCEPTANCE-e2e-taobao.md`。
+
 生产化完善进行中：设置页、真实模型与视觉、模拟短信 RemoteInput、minSdk 24 兼容性、并行执行和真实 App 冒烟已完成；剩余安全与平台项见 docs/production-hardening/ACCEPTANCE.md。
 
 第二轮：Keystore 记忆加密、/approvals 列表、continue/stop 控制词和红队单测完成；Echo 接线、/profiles、前台服务/WorkManager 等待后续。
