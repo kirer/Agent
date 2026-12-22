@@ -70,6 +70,7 @@ import com.github.kirer.agent.model.PiiRedactionPolicy
 import com.github.kirer.agent.model.TokenBudget
 import com.github.kirer.agent.probe.ProbeNotifications
 import com.github.kirer.agent.execution.VirtualDisplayProbe
+import com.github.kirer.agent.execution.ShizukuBridge
 import com.github.kirer.agent.skill.SkillDemo
 import com.github.kirer.agent.skill.SkillDefinition
 import com.github.kirer.agent.skill.SkillLifecycleState
@@ -138,6 +139,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
 
             SectionTitle("VirtualDisplay 探针")
+            Text("Shizuku: ping=${ShizukuBridge.ping()} permission=${ShizukuBridge.hasPermission()}")
+            OutlinedButton(onClick = { ShizukuBridge.requestPermission(1001) }) { Text("请求 Shizuku 权限") }
             OutlinedButton(onClick = {
                 scope.launch { vprobeStatus = VirtualDisplayProbe.run(context).joinToString(" | ") }
             }) { Text("运行 VirtualDisplay 探针") }

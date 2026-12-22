@@ -63,6 +63,15 @@ class VirtualDisplaySession(
             }
             ?: error("no launcher for $packageName")
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val component = intent.component?.flattenToShortString()
+            ?: error("no launch component for $packageName")
+        if (ShizukuBridge.hasPermission()) {
+            val result = ShizukuBridge.runShellCommand(
+                listOf("am", "start", "--display", displayId.toString(), "-n", component),
+            )
+            if (!result.contains("Starting:") && !result.contains("Status: ok")) error(result)
+            return@runCatching Unit
+        }
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
         context.startActivity(intent, options)
     }

@@ -1,0 +1,5 @@
+VirtualDisplay + Shizuku bridge evidence
+- Installed Shizuku v13.6.0 release APK; started via `/data/app/.../lib/arm64/libshizuku.so` (server pid 29316).
+- Agent app Settings shows Shizuku: ping=true permission=false → tap 请求 Shizuku 权限 → dialog "要允许Agent使用 Shizuku吗？" → 始终允许 → reopen Settings shows ping=true permission=true.
+- With permission, VirtualDisplayProbe run: displayId 12 created; Shizuku newProcess `am start --display 12 -n com.taobao.taobao/com.taobao.tao.welcome.Welcome` succeeds; vprobe.png capture 1080x2400 shows Taobao home.
+- No more Permission Denial for launchDisplayId.
