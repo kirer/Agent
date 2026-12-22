@@ -6,7 +6,7 @@
 - 分支：`main`。
 - 下一阶段：M1 真机能力探针与设备能力矩阵。
 - 远端：未配置。
-- 最近实现提交：待首次提交后填写。
+- 最近实现提交：`f9f75b7`，`chore: establish M0 Agent engineering baseline`。
 
 ## 已完成并验证
 

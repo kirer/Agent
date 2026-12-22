@@ -10,3 +10,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T08:45:00Z	M0	补充自适应图标和禁止云备份、设备迁移规则	lint 提示缺少应用图标和备份规则；隐私要求不备份本地数据	docs/phases/M0-engineering-baseline/IMPLEMENTATION.md	verified
 2026-12-22T08:46:00Z	M0	自适应图标保留在 mipmap-anydpi-v26 并接受 ObsoleteSdkInt 警告	移到 mipmap-anydpi 后 AAPT 找不到资源，回退后构建通过	docs/phases/M0-engineering-baseline/IMPLEMENTATION.md	accepted
 2026-12-22T08:48:00Z	M0	小米 12 安装时开启 USB安装 并确认系统提示	未开启时 adb install 返回 INSTALL_FAILED_USER_RESTRICTED，确认后返回 Success	docs/phases/M0-engineering-baseline/ACCEPTANCE.md	verified
+2026-12-22T08:52:00Z	M0	M0 验收通过，进入 M1 前交接	构建、测试、lint、真机安装启动和文档已完成	docs/phases/M0-engineering-baseline/ACCEPTANCE.md	verified
