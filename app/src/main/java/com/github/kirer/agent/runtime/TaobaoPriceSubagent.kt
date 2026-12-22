@@ -1,7 +1,5 @@
 package com.github.kirer.agent.runtime
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.util.Base64
 import com.github.kirer.agent.AgentApplication
@@ -28,12 +26,19 @@ object TaobaoPriceSubagent {
         // Taobao home: search bar bounds measured from uiautomator dump [184,206][756,299].
         ShizukuBridge.runShellCommand(listOf("input", "tap", "470", "252"))
         delay(1500)
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("agent-search", "洗碗机"))
-        // SearchActivity: edit text [119,106][823,189], then paste via KEYCODE_PASTE (279).
+        // SearchActivity: edit text [119,106][823,189]. ADBKeyboard accepts UTF-8 via broadcast.
         ShizukuBridge.runShellCommand(listOf("input", "tap", "470", "147"))
         delay(500)
-        ShizukuBridge.runShellCommand(listOf("input", "keyevent", "279"))
+        ShizukuBridge.runShellCommand(
+            listOf("am", "broadcast", "-a", "ADB_CLEAR_TEXT", "-p", "com.android.adbkeyboard"),
+        )
+        val keywordB64 = Base64.encodeToString("洗碗机".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        ShizukuBridge.runShellCommand(
+            listOf(
+                "am", "broadcast", "-a", "ADB_INPUT_B64", "--es", "msg", keywordB64,
+                "-p", "com.android.adbkeyboard",
+            ),
+        )
         delay(500)
         ShizukuBridge.runShellCommand(listOf("input", "tap", "975", "147"))
         delay(3000)
