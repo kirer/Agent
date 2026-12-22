@@ -161,3 +161,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M8 至 M12 通用助理
 
 [阶段范围](phases/M8-M12/REQUIREMENTS.md) 与 [验收边界](phases/M8-M12/HANDOFF.md)。真实设备和外部能力在取得证据后关闭。
+
+## M13 受控写入和学习
+
+见 [阶段需求](phases/M13-assistant/REQUIREMENTS.md) 与 [验收](phases/M13-assistant/ACCEPTANCE.md)。

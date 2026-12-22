@@ -1,5 +1,9 @@
 # 当前状态
 
+M13 实现 ac5bd39，已完成小米 10 隔离端到端验收及真实模型问答。第三方服务与跨应用虚拟屏仍待验证。见 [M13 交接](phases/M13-assistant/HANDOFF.md)。
+
+## M8 至 M12 历史状态
+
 M8 至 M12 通用个人助理实现已提交 4f0f039。真实模型、模拟天气 MCP、Android 15 模拟器和本地构建通过，第三方应用及真机验收仍待完成。详见 [交接](phases/M8-M12/HANDOFF.md) 和 [验收](phases/M8-M12/ACCEPTANCE.md)。
 
 ## M7 历史状态

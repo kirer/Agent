@@ -42,3 +42,7 @@
 ## M8 至 M12
 
 任务图、MCP、虚拟屏、记忆和 Skill 见 [实现](phases/M8-M12/IMPLEMENTATION.md) 与 [验收](phases/M8-M12/ACCEPTANCE.md)。
+
+## M13
+
+虚拟屏、MCP 读写、自动记忆、Skill 修复见 [实现](phases/M13-assistant/IMPLEMENTATION.md) 与 [真机验收](phases/M13-assistant/ACCEPTANCE.md)。
