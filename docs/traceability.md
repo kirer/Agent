@@ -34,3 +34,7 @@
 ## 验证状态
 
 阶段完成后，在对应阶段 `ACCEPTANCE.md` 记录每个相关 ID 的 PASS、FAIL、BLOCKED 或 UNVERIFIED。本表只维护映射，不替代真实验收。
+
+## M7
+
+主会话派单、商品 MCP、虚拟屏回退、记忆及技能见 [实现](phases/M7-assistant/IMPLEMENTATION.md) 与 [验收](phases/M7-assistant/ACCEPTANCE.md)。设备验收待完成。

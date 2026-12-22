@@ -1,5 +1,9 @@
 # 当前状态
 
+M7 手机个人助理首轮开发中。实现提交 442f7b3，已通过 JVM 测试和构建，设备安装受限。下一步和限制见 [M7 交接](phases/M7-assistant/HANDOFF.md)。下方为历史记录。
+
+# M0 至 M6 历史状态
+
 更新时间：2026-12-22
 
 端到端纠正已完成：主会话发送“帮我搜下洗碗机价格”后，OrchestratorAgent 派 jobId 子任务，TaobaoPriceSubagent 在 displayId=16 虚拟屏经 Shizuku 打开淘宝，ADBKeyboard 输入“洗碗机”，视觉返回可见价格，任务 SUCCEEDED。见 `docs/production-hardening/ACCEPTANCE-e2e-taobao.md`。
@@ -20,7 +24,7 @@ M6 实现提交：`381db62`。
 
 M5 实现提交：`7df4db3`。
 
-## 当前阶段
+## 历史阶段
 
 M0 到 M6 全部阶段已完成。最终交付见 docs/final-acceptance.md。
 
