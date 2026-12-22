@@ -7,6 +7,8 @@ import java.io.File
 object VirtualDisplayProbe {
     private var active: VirtualDisplaySession? = null
 
+    fun activeDisplayId(): Int? = active?.displayId
+
     suspend fun run(context: Context): List<String> {
         val session = VirtualDisplaySession(context.applicationContext)
         val started = session.start()

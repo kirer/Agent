@@ -71,6 +71,7 @@ import com.github.kirer.agent.model.TokenBudget
 import com.github.kirer.agent.probe.ProbeNotifications
 import com.github.kirer.agent.execution.VirtualDisplayProbe
 import com.github.kirer.agent.execution.ShizukuBridge
+import com.github.kirer.agent.runtime.TaobaoPriceSubagent
 import com.github.kirer.agent.skill.SkillDemo
 import com.github.kirer.agent.skill.SkillDefinition
 import com.github.kirer.agent.skill.SkillLifecycleState
@@ -147,6 +148,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = {
                 vprobeStatus = VirtualDisplayProbe.captureCurrent(context).joinToString(" | ")
             }) { Text("截取当前虚拟屏") }
+            OutlinedButton(onClick = {
+                scope.launch { vprobeStatus = TaobaoPriceSubagent.run(context) }
+            }) { Text("运行淘宝搜索子任务") }
             if (vprobeStatus.isNotBlank()) Text(vprobeStatus, style = MaterialTheme.typography.bodySmall)
 
             SectionTitle("权限")
