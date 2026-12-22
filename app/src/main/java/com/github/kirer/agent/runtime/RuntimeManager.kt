@@ -77,6 +77,15 @@ class RuntimeManager(
 
     suspend fun recoverInterruptedTasks() {
         repository.getActiveTasks().filter { it.jobId !in runningJobs.keys }.forEach { task ->
+            if (task.status == TaskStatus.WAITING_USER) {
+                val checkpoint = repository.latestCheckpoint(task.jobId)
+                if (checkpoint?.step == 20 && org.json.JSONObject(checkpoint.stateJson)
+                        .optLong("expires", Long.MAX_VALUE) < System.currentTimeMillis()) {
+                    repository.transition(task.jobId, setOf(TaskStatus.WAITING_USER), TaskStatus.FAILED,
+                        "确认已过期，未执行。")
+                }
+                return@forEach
+            }
             repository.transition(task.jobId, setOf(TaskStatus.RUNNING, TaskStatus.RECOVERING, TaskStatus.QUEUED),
                 TaskStatus.PAUSED_BY_USER, "执行中断，请确认是否重新开始。")
         }

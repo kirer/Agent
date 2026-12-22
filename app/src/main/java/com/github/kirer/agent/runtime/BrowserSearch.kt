@@ -16,6 +16,11 @@ object BrowserSearch {
     const val name = "小米浏览器·百度"
     const val pkg = "com.android.browser"
 
+    private val direct = Regex("""^(?:请?(?:用|使用)(?:小米)?浏览器(?:打开)?百度搜索(?:一下)?|use (?:xiaomi )?browser to search baidu for )\s*([\p{L}\p{N} ]{1,60})[。.!！]?$""", RegexOption.IGNORE_CASE)
+
+    fun directQuery(goal: String): String? = direct.matchEntire(goal.trim())?.groupValues?.get(1)?.trim()
+        ?.takeIf { it.isNotBlank() && !Regex("并|然后|再帮|总结|分析| and | then ", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+
     fun url(query: String): String {
         require(query.isNotBlank() && query.length <= 96 && query.none { it.isISOControl() })
         return "https://m.baidu.com/s?word=" + URLEncoder.encode(query, "UTF-8")
@@ -31,9 +36,9 @@ object BrowserSearch {
         return rows.take(20).joinToString("\n").take(1800)
     }
 
-    suspend fun search(context: Context, query: String): Outcome {
+    suspend fun search(context: Context, jobId: String, query: String): Outcome {
         if (Build.VERSION.SDK_INT < 30 || !available(context)) return Outcome("小米浏览器不可用。", false)
-        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, disposable = true)
+        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
         try {
             val id = screen.start().getOrNull() ?: return Outcome("虚拟屏创建失败。", false)
             if (screen.launchBaidu(query).isFailure) return Outcome("Shizuku 未能在虚拟屏启动小米浏览器。", false)

@@ -20,8 +20,8 @@ object VirtualSearch {
         "网易云音乐" to "com.netease.cloudmusic", "美团" to "com.sankuai.meituan",
     )
 
-    suspend fun browser(context: Context, query: String) = lease.withLock {
-        BrowserSearch.search(context, query)
+    suspend fun browser(context: Context, jobId: String, query: String) = lease.withLock {
+        BrowserSearch.search(context, jobId, query)
     }
 
     fun targets(extra: Set<String>): Map<String, String> = apps + (if (com.github.kirer.agent.BuildConfig.DEBUG) mapOf("测试应用" to "com.github.kirer.agent") else emptyMap()) + extra.filter {
@@ -29,11 +29,11 @@ object VirtualSearch {
             !it.startsWith("com.android.") && it != "com.github.kirer.agent"
     }.associateWith { it }
 
-    suspend fun navigate(context: Context, pkg: String, route: String): String? = lease.withLock {
+    suspend fun navigate(context: Context, jobId: String, pkg: String, route: String): String? = lease.withLock {
         val actions = ScreenRoute.parse(route)
         if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return null
         if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission()) return null
-        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true)
+        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
         try {
             val id = screen.start().getOrNull() ?: return null
             if (screen.launchPackage(pkg).isFailure) return null
@@ -94,11 +94,11 @@ object VirtualSearch {
         }
     }
 
-    suspend fun search(context: Context, app: String, query: String): String? = lease.withLock {
+    suspend fun search(context: Context, jobId: String, app: String, query: String): String? = lease.withLock {
         val pkg = app
         if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return null
         if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission()) return null
-        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true)
+        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
         try {
             val id = screen.start().getOrNull() ?: return null
             if (screen.launchPackage(pkg).isFailure) return null

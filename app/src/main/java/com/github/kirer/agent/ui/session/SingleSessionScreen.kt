@@ -38,10 +38,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
     val history by viewModel.items.collectAsStateWithLifecycle()
+    val children by viewModel.children.collectAsStateWithLifecycle()
     val items = remember(history) {
+        val visible = history.filterNot { it.type == SessionItemType.TASK_CARD && SessionPayloads.parseTaskCard(it.payloadJson)?.child == true }
         if (history.firstOrNull()?.type == SessionItemType.ASSISTANT_MESSAGE &&
-            SessionPayloads.parseText(history.first().payloadJson).startsWith("今天想让我帮你做什么？")) history.drop(1)
-        else history
+            SessionPayloads.parseText(history.first().payloadJson).startsWith("今天想让我帮你做什么？")) visible.drop(1)
+        else visible
     }
     val busy by viewModel.isBusy.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
@@ -89,7 +91,7 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(items, key = { it.itemId }) { item ->
-                        SessionItemRow(item, viewModel::continueTask, viewModel::approve, viewModel::reject,
+                        SessionItemRow(item, children[item.jobId].orEmpty(), viewModel::stopTask, viewModel::continueTask, viewModel::approve, viewModel::reject,
                             viewModel::resolveReconciliation, viewModel::selectOption,
                             viewModel::approveSkill, viewModel::rejectSkill)
                     }
@@ -198,6 +200,8 @@ private fun Composer(busy: Boolean, text: String, change: (String) -> Unit, send
 @Composable
 private fun SessionItemRow(
     item: SessionItemEntity,
+    steps: List<SessionItemEntity>,
+    stop: (String) -> Unit,
     onContinue: (String) -> Unit,
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
@@ -219,7 +223,7 @@ private fun SessionItemRow(
             }, true)
         }
         SessionItemType.ASSISTANT_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), false)
-        SessionItemType.TASK_CARD -> TaskCard(item, onContinue)
+        SessionItemType.TASK_CARD -> TaskCard(item, onContinue, steps, stop)
         SessionItemType.INLINE_CONTROL_CARD -> ControlCard(
             item,
             onApprove,
@@ -250,7 +254,8 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
 }
 
 @Composable
-private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
+private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit,
+    steps: List<SessionItemEntity> = emptyList(), stop: (String) -> Unit = {}) {
     val p = SessionPayloads.parseTaskCard(item.payloadJson) ?: return
     val context = LocalContext.current
     var expanded by rememberSaveable(item.itemId) { mutableStateOf(false) }
@@ -258,7 +263,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
     val status = when (p.status) {
         TaskStatus.SUCCEEDED -> "已完成"
         TaskStatus.FAILED -> "未完成"
-        TaskStatus.RUNNING -> "执行中"
+        TaskStatus.RUNNING -> if (p.child) "执行中" else "正在处理"
         TaskStatus.QUEUED -> "排队中"
         TaskStatus.CANCELLED -> "已取消"
         TaskStatus.PAUSED_BY_USER -> "已暂停"
@@ -267,7 +272,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
         TaskStatus.RECOVERING -> "恢复中"
         else -> "等待继续"
     }
-    val collapsible = p.child && p.status == TaskStatus.SUCCEEDED
+    val collapsible = if (p.child) p.status.isTerminal else steps.isNotEmpty() || p.status == TaskStatus.RUNNING
     val tint = when (p.status) {
         TaskStatus.SUCCEEDED -> colors.positive
         TaskStatus.FAILED -> colors.error
@@ -285,15 +290,33 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
                 Spacer(Modifier.width(9.dp))
                 Text(if (p.child) p.title else status, Modifier.weight(1f),
                     color = if (p.child) colors.onSurface else tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                if (!p.child && steps.isNotEmpty()) {
+                    val done = steps.count { SessionPayloads.parseTaskCard(it.payloadJson)?.status?.isTerminal == true }
+                    Text("子任务 $done/${steps.size}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                }
                 if (p.child) Text(status, color = tint, fontSize = 12.sp)
                 if (collapsible) Box(Modifier.padding(start = 8.dp).rotate(if (expanded) 90f else 0f)) {
                     Glyph(Symbol.Next, if (expanded) "收起" else "查看", colors.secondary, 14)
                 }
             }
+            if (!p.child && p.status.isTerminal) ResultBody(p.summary)
+            if (!p.child && p.status == TaskStatus.RUNNING && item.jobId != null) {
+                ScreenControls(item.jobId, stop)
+            }
             AnimatedVisibility(visible = !collapsible || expanded) {
                 Column {
                 if (!p.child && !p.status.isTerminal) Text(p.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                if (p.summary.isNotBlank()) {
+                if (!p.child) {
+                    if (p.status == TaskStatus.RUNNING && steps.isEmpty()) Text("主 Agent 正在分析请求", fontSize = 13.sp)
+                    for (step in steps) key(step.itemId) {
+                        Spacer(Modifier.height(8.dp))
+                        TaskCard(step, onContinue)
+                    }
+                    if (p.status == TaskStatus.RUNNING && steps.isNotEmpty() &&
+                        steps.all { SessionPayloads.parseTaskCard(it.payloadJson)?.status?.isTerminal == true })
+                        Text("主 Agent 正在汇总结论", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+                if (p.summary.isNotBlank() && (p.child || (!p.status.isTerminal && p.status != TaskStatus.RUNNING))) {
                     SelectionContainer {
                         Text(p.summary, Modifier.padding(top = 6.dp), fontSize = if (p.child) 14.sp else 15.sp,
                             lineHeight = 23.sp, color = if (p.child) colors.onSurfaceVariant else colors.onSurface)

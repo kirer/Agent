@@ -21,7 +21,10 @@ internal object Conversation {
         val turns = JSONArray()
         for (task in newestFirst.take(5).asReversed()) {
             if (task.parentJobId != null || task.goal.startsWith("运行 flow-") || task.goal.startsWith("/")) continue
-            val answer = task.resultSummary.orEmpty()
+            val raw = task.resultSummary.orEmpty()
+            val answer = Conclusion.parse(raw)?.let { c ->
+                c.text + c.facts.joinToString { " ${it.first} ${it.second}" }
+            } ?: raw
             if (secret.containsMatchIn(task.goal) || secret.containsMatchIn(answer)) continue
             turns.put(JSONObject().put("用户", PiiRedactor.redact(task.goal).text.take(160))
                 .put("状态", task.status.name)

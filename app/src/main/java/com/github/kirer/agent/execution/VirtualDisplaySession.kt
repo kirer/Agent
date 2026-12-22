@@ -25,8 +25,18 @@ class VirtualDisplaySession(
     private val height: Int = 2400,
     private val captureFrames: Boolean = true,
     private val accessibleDisplay: Boolean = false,
-    private val disposable: Boolean = false,
+    val owner: String? = null,
 ) {
+    companion object {
+        val active = kotlinx.coroutines.flow.MutableStateFlow<VirtualDisplaySession?>(null)
+    }
+
+    @Synchronized
+    fun preview(surface: android.view.Surface?) {
+        val current = display ?: return
+        if (active.value === this) current.surface = surface ?: reader?.surface
+    }
+
     private var display: VirtualDisplay? = null
     private var fixture: android.app.Presentation? = null
     private var reader: ImageReader? = null
@@ -48,7 +58,7 @@ class VirtualDisplaySession(
         val density = context.resources.displayMetrics.densityDpi
         // Android's hidden VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL.
         // Without it public display tasks migrate to the user's main display on release.
-        val destroyOnRemoval = if (disposable) 1 shl 8 else 0
+        val destroyOnRemoval = if (owner != null) 1 shl 8 else 0
         @android.annotation.SuppressLint("WrongConstant")
         val virtualDisplay = manager.createVirtualDisplay(
             "AgentVirtualScreen",
@@ -62,6 +72,7 @@ class VirtualDisplaySession(
             else 0,
         ) ?: error("createVirtualDisplay returned null")
         display = virtualDisplay
+        if (owner != null) active.value = this
         virtualDisplay.display.displayId
     }
 
@@ -99,7 +110,8 @@ class VirtualDisplaySession(
             ?: error("no launch component for $packageName")
         if (ShizukuBridge.hasPermission()) {
             val result = ShizukuBridge.runShellCommand(
-                listOf("am", "start", "--display", displayId.toString(), "-n", component),
+                listOf("am", "start", "--display", displayId.toString(),
+                    "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),
             )
             check(result.startsWith("exit=0 ") && (result.contains("Starting:") || result.contains("Status: ok")))
             return@runCatching Unit
@@ -121,7 +133,9 @@ class VirtualDisplaySession(
         return true
     }
 
+    @Synchronized
     fun stop() {
+        active.compareAndSet(this, null)
         Handler(Looper.getMainLooper()).post { fixture?.dismiss(); fixture = null }
         display?.release()
         display = null
