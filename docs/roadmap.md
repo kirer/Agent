@@ -165,3 +165,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M13 受控写入和学习
 
 见 [阶段需求](phases/M13-assistant/REQUIREMENTS.md) 与 [验收](phases/M13-assistant/ACCEPTANCE.md)。
+
+## M14 单会话与设置界面
+
+[需求](phases/M14-interface/REQUIREMENTS.md) · [设备验收](phases/M14-interface/ACCEPTANCE.md)

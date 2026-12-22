@@ -46,3 +46,7 @@
 ## M13
 
 虚拟屏、MCP 读写、自动记忆、Skill 修复见 [实现](phases/M13-assistant/IMPLEMENTATION.md) 与 [真机验收](phases/M13-assistant/ACCEPTANCE.md)。
+
+## M14
+
+会话操作、主题、体检和短任务服务生命周期见 [实现](phases/M14-interface/IMPLEMENTATION.md) 和 [验收](phases/M14-interface/ACCEPTANCE.md)。

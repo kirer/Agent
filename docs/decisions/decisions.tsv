@@ -65,3 +65,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T13:06:23Z	M7	统一执行和优先 MCP 查询	用户新目标	docs/decisions/ADR-0014-assistant-runtime.md	partial
 2026-12-22T13:24:00Z	M8-M12	通用任务图与授权执行	用户要求完整个人助理	docs/phases/M8-M12/ACCEPTANCE.md	partial
 2026-12-22T13:53:55Z	M13	受控写入与单步修复	用户要求通用助理及真机验收	docs/phases/M13-assistant/ACCEPTANCE.md	partial
+2026-12-22T14:06:12Z	M14	统一会话与设置视觉，修复短任务服务竞态	用户界面需求及模拟器崩溃复现	docs/phases/M14-interface/ACCEPTANCE.md	partial
