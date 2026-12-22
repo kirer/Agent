@@ -18,3 +18,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T09:03:00Z	M1	Android 13 上 FLAG_SECURE 阻断截图但未阻断无障碍读树，自动检测未验证	截图文件为 0 字节，节点树仍可读，nodes=13	docs/phases/M1-capability-probes/evidence/secure-screenshot.txt	unverified
 2026-12-22T09:04:00Z	M1	探针只存在于 debug manifest 和 Debug 构建	Release 不能暴露测试组件	docs/phases/M1-capability-probes/ACCEPTANCE.md	verified
 2026-12-22T09:05:00Z	M1	探针结束后恢复设备原有无障碍和通知监听设置	减少对用户设备的影响	docs/phases/M1-capability-probes/evidence/device-settings.txt	restored
+2026-12-22T09:06:00Z	M1	M1 验收通过，进入 M2 前交接	需求、实现、设备证据、Release 排除检查和交接文档已完成	docs/phases/M1-capability-probes/ACCEPTANCE.md	verified

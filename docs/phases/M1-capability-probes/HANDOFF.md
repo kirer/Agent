@@ -6,7 +6,7 @@
 - 分支：`main`。
 - 下一阶段：M2 单会话内核 MVP。
 - 远端：仍未配置。
-- 最近实现提交：待 M1 首次提交后填写。
+- 最近实现提交：`6338c94`，`feat: add M1 capability probes and device matrix`。
 
 ## 已完成并验证
 
