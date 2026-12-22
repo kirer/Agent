@@ -69,6 +69,7 @@ import com.github.kirer.agent.model.OpenAiCompatibleModelGateway
 import com.github.kirer.agent.model.PiiRedactionPolicy
 import com.github.kirer.agent.model.TokenBudget
 import com.github.kirer.agent.probe.ProbeNotifications
+import com.github.kirer.agent.execution.VirtualDisplayProbe
 import com.github.kirer.agent.skill.SkillDemo
 import com.github.kirer.agent.skill.SkillDefinition
 import com.github.kirer.agent.skill.SkillLifecycleState
@@ -108,6 +109,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var useRealProvider by remember { mutableStateOf(model.useRealProvider) }
     var providerStatus by remember { mutableStateOf("") }
     var smsStatus by remember { mutableStateOf("") }
+    var vprobeStatus by remember { mutableStateOf("") }
     var mcpServers by remember { mutableStateOf(settings.mcpServers()) }
     var mcpName by remember { mutableStateOf("") }
     var mcpUrl by remember { mutableStateOf("") }
@@ -134,6 +136,15 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.weight(1f))
                 TextButton(onClick = onBack) { Text("返回") }
             }
+
+            SectionTitle("VirtualDisplay 探针")
+            OutlinedButton(onClick = {
+                scope.launch { vprobeStatus = VirtualDisplayProbe.run(context).joinToString(" | ") }
+            }) { Text("运行 VirtualDisplay 探针") }
+            OutlinedButton(onClick = {
+                vprobeStatus = VirtualDisplayProbe.captureCurrent(context).joinToString(" | ")
+            }) { Text("截取当前虚拟屏") }
+            if (vprobeStatus.isNotBlank()) Text(vprobeStatus, style = MaterialTheme.typography.bodySmall)
 
             SectionTitle("权限")
             PermissionSection(context)

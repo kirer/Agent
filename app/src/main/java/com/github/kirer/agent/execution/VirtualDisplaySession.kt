@@ -1,0 +1,102 @@
+package com.github.kirer.agent.execution
+
+import android.app.ActivityOptions
+import android.content.Context
+import android.content.Intent
+import android.content.ComponentName
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicReference
+
+class VirtualDisplaySession(
+    private val context: Context,
+    private val width: Int = 1080,
+    private val height: Int = 2400,
+) {
+    private var display: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private val lastFrame = AtomicReference<Bitmap?>(null)
+
+    val displayId: Int get() = display?.display?.displayId ?: -1
+
+    fun start(): Result<Int> = runCatching {
+        val manager = context.getSystemService(DisplayManager::class.java)
+            ?: error("DisplayManager unavailable")
+        val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+        imageReader.setOnImageAvailableListener({ ir ->
+            runCatching {
+                val image = ir.acquireLatestImage() ?: return@runCatching
+                image.use { lastFrame.set(imageToBitmap(it)) }
+            }
+        }, Handler(Looper.getMainLooper()))
+        val density = context.resources.displayMetrics.densityDpi
+        val virtualDisplay = manager.createVirtualDisplay(
+            "AgentVirtualScreen",
+            width,
+            height,
+            density,
+            imageReader.surface,
+            0,
+        ) ?: error("createVirtualDisplay returned null")
+        reader = imageReader
+        display = virtualDisplay
+        virtualDisplay.display.displayId
+    }
+
+    fun launchPackage(packageName: String): Result<Unit> = runCatching {
+        val pm = context.packageManager
+        val intent = pm.getLaunchIntentForPackage(packageName)
+            ?: pm.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName),
+                0,
+            ).firstOrNull()?.activityInfo?.let { info ->
+                Intent().setComponent(ComponentName(info.packageName, info.name))
+            }
+            ?: error("no launcher for $packageName")
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        context.startActivity(intent, options)
+    }
+
+    fun capture(): Bitmap? = lastFrame.get()
+
+    fun saveCapture(path: File): Boolean {
+        val bitmap = capture() ?: return false
+        path.parentFile?.mkdirs()
+        FileOutputStream(path).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return true
+    }
+
+    fun stop() {
+        display?.release()
+        display = null
+        reader?.close()
+        reader = null
+        lastFrame.set(null)
+    }
+
+    private fun imageToBitmap(image: Image): Bitmap {
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+        val rowStride = plane.rowStride
+        val rowBytes = image.width * 4
+        val bytes = ByteArray(rowBytes * image.height)
+        for (row in 0 until image.height) {
+            buffer.position(row * rowStride)
+            val count = minOf(rowBytes, buffer.remaining())
+            buffer.get(bytes, row * rowBytes, count)
+        }
+        val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+        return bitmap
+    }
+}

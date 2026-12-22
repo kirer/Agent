@@ -11,6 +11,8 @@ import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.domain.TaskStatus
 import com.github.kirer.agent.memory.MemoryCrypto
 import com.github.kirer.agent.execution.AccessibilityDriver
+import com.github.kirer.agent.execution.VirtualDisplaySession
+import com.github.kirer.agent.execution.VirtualDisplayProbe
 import com.github.kirer.agent.execution.ActionExpectation
 import com.github.kirer.agent.execution.CapabilityProbe
 import com.github.kirer.agent.execution.InspectRequest
@@ -70,6 +72,10 @@ class SessionActionDispatcher(
         repository.appendUserMessage(text)
         if (BuildConfig.DEBUG && text.equals("/m4probe", ignoreCase = true)) {
             handleM4Probe()
+            return
+        }
+        if (BuildConfig.DEBUG && (text.equals("/vprobe", ignoreCase = true) || text.equals("vprobe", ignoreCase = true))) {
+            handleVirtualDisplayProbe()
             return
         }
         if (BuildConfig.DEBUG && text.startsWith("/parallel ", ignoreCase = true)) {
@@ -386,6 +392,10 @@ class SessionActionDispatcher(
                 "verify=${verified.verified} (${verified.detail})",
             ),
         )
+    }
+
+    private suspend fun handleVirtualDisplayProbe() {
+        repository.appendControlCard("VPROBE", "VirtualDisplay 探针", VirtualDisplayProbe.run(context))
     }
 
     private suspend fun handleSkillCommand(raw: String) {
