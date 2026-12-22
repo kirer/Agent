@@ -202,12 +202,38 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }
             HorizontalDivider()
 
+            SectionTitle("记忆与用量")
+            var learn by remember { mutableStateOf(settings.autoRecall) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(learn, { learn = it; settings.autoRecall = it })
+                Text("从我的陈述中提取偏好，允许模型参考相关记忆")
+            }
+            var daily by remember { mutableStateOf(settings.dailyTokens.toString()) }
+            OutlinedTextField(daily, { daily = it.filter(Char::isDigit).take(8) },
+                label = { Text("每日 Token 预算") })
+            TextButton(onClick = { daily.toIntOrNull()?.let { settings.dailyTokens = it }; daily = settings.dailyTokens.toString() }) {
+                Text("保存预算")
+            }
+            SectionTitle("虚拟屏应用")
+            var apps by remember { mutableStateOf(settings.allowedApps.joinToString(", ")) }
+            OutlinedTextField(apps, { apps = it }, label = { Text("额外应用包名，用逗号分隔") })
+            TextButton(onClick = {
+                settings.allowedApps = apps.split(',', '，').map { it.trim() }.filter { it.matches(Regex("[a-zA-Z0-9_.]+")) }.take(16).toSet()
+                apps = settings.allowedApps.joinToString(", ")
+            }) { Text("保存应用范围") }
             SectionTitle("MCP 配置")
             Text("只添加可信的 HTTPS 服务。自动发现只读工具，执行前在会话内核对参数和回退应用。", style = MaterialTheme.typography.bodySmall)
             if (mcpServers.isEmpty()) {
                 Text("暂无 MCP 服务器", style = MaterialTheme.typography.bodySmall)
             }
             mcpServers.forEach { server ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(server.writable, { writable ->
+                        mcpServers = mcpServers.map { if (it.id == server.id) it.copy(writable = writable) else it }
+                        settings.saveMcpServers(mcpServers)
+                    })
+                    Text("允许 ${server.name} 写入笔记、任务、日程（每次确认）")
+                }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = server.enabled,

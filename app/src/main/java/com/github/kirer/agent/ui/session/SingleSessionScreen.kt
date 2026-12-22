@@ -289,10 +289,10 @@ private fun ControlCard(
                     }
                 }
 
-                "RECONCILE_CARD" -> payload.reconcileId?.let { actionId ->
+                "MCP_RECONCILE", "RECONCILE_CARD" -> payload.reconcileId?.let { actionId ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onReconcile(actionId, true) }) { Text("已发送") }
-                        OutlinedButton(onClick = { onReconcile(actionId, false) }) { Text("未发送") }
+                        Button(onClick = { onReconcile(actionId, true) }) { Text(if (payload.kind == "MCP_RECONCILE") "已写入" else "已发送") }
+                        OutlinedButton(onClick = { onReconcile(actionId, false) }) { Text(if (payload.kind == "MCP_RECONCILE") "未写入" else "未发送") }
                     }
                 }
 

@@ -14,6 +14,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
+        testInstrumentationRunner = "com.github.kirer.agent.AssistantDeviceTest"
         versionName = "0.1.0"
     }
 

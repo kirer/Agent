@@ -94,6 +94,9 @@ interface TaskDao {
 
 @Dao
 interface ModelCallDao {
+    @Query("SELECT COALESCE(SUM(input_tokens + output_tokens),0) FROM model_calls WHERE created_at >= :since")
+    suspend fun tokensSince(since: Long): Long
+
     @Insert
     suspend fun insert(call: ModelCallEntity)
 

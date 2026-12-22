@@ -24,13 +24,31 @@ object Workflow {
                 })
                 args.put(key, slot)
             }
-            val pattern = step.json().put("title", "步骤 ${i + 1}").put("input", param).put("args", args)
+            val pattern = step.json().put("identity", step.toolIdentity).put("title", "步骤 ${i + 1}").put("input", param).put("args", args)
             SkillStep(i, step.kind, pattern.toString(), param)
         }
         val id = "flow-" + digest(steps.toString() + inputs).take(10)
         return SkillDefinition(id, 1, plan.steps.joinToString(" → ") {
             it.app.ifEmpty { if (it.kind == "THINK") "分析" else "查询" }
         }, "1-1", inputs, listOf("summary"), steps, steps.size, SkillLifecycleState.USER_APPROVAL, true)
+    }
+
+    fun repair(skill: SkillDefinition, values: List<String>, tools: List<Capability>, apps: Set<String>): SkillDefinition? {
+        if (skill.lifecycleState != SkillLifecycleState.ACTIVE || !skill.dryRunPassed) return null
+        var changed = false
+        val steps = skill.steps.map { step ->
+            val route = JSONObject(step.locator ?: return null)
+            val old = route.optString("tool")
+            if (step.action != "LOOKUP" || old.isBlank() || tools.any { it.id == old }) return@map step
+            val match = tools.singleOrNull { !it.write && it.identity == route.optString("identity") } ?: return null
+            if (changed) return null
+            changed = true
+            step.copy(locator = route.put("tool", match.id).toString())
+        }
+        if (!changed) return null
+        val candidate = skill.copy(version = skill.version + 1, steps = steps, failStreak = 0)
+        if (runCatching { bind(candidate, values, tools, apps) }.isFailure) return null
+        return candidate.copy(lifecycleState = SkillLifecycleState.USER_APPROVAL)
     }
 
     fun bind(skill: SkillDefinition, values: List<String>, tools: List<Capability>, apps: Set<String>): Plan {

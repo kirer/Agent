@@ -19,6 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+class BudgetReached : Exception()
+
 data class AssistantResult(val text: String, val success: Boolean, val plan: Plan? = null)
 
 object PlanTicket {
@@ -38,6 +40,13 @@ class OrchestratorAgent(
     private val learnLock = Mutex()
 
     private suspend fun model(job: String, prompt: String, input: String, data: String = ""): String {
+        val since = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        if (repository.tokensSince(since) >= settings.dailyTokens) throw BudgetReached()
         val cleaned = PiiRedactor.redact(input.take(3500))
         val observation = PiiRedactor.redact(data.take(5500))
         val started = System.currentTimeMillis()
@@ -65,7 +74,7 @@ class OrchestratorAgent(
         settings.mcpServers().filter { it.enabled }.distinctBy { it.url }.take(6).map { server ->
             async {
                 try {
-                    withTimeoutOrNull(12000) { McpClient(server.url).discover() }.orEmpty()
+                    withTimeoutOrNull(12000) { McpClient(server.url, server.writable).discover() }.orEmpty()
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
             }
         }.awaitAll().flatten().take(48)
@@ -75,11 +84,13 @@ class OrchestratorAgent(
         val config = settings.modelConfig()
         if (!config.useRealProvider || config.apiKey.isBlank()) return AssistantResult("请在设置中配置真实模型。", false)
         if (goal.length > 3000) return AssistantResult("指令过长，请缩短至 3000 字以内。", false)
+        if (approved != null && repository.getAction("mcp-$jobId") != null)
+            return AssistantResult("写入已派发，请先核对。", false)
         val tools = discover()
-        val prefs = repository.getMemories().filter { !it.sensitive && it.source == "user" &&
+        val prefs = repository.getMemories().filter { !it.sensitive && (it.source == "user" || (it.source == "auto" && settings.autoRecall)) &&
             (it.expiresAt ?: Long.MAX_VALUE) > System.currentTimeMillis() }.map { MemoryCrypto.decrypt(it.content) }
         val preferences = Recall.relevant(goal, prefs).joinToString("\n")
-        val apps = VirtualSearch.apps.keys
+        val apps = VirtualSearch.targets(settings.allowedApps).keys
         val checkpoint = repository.latestCheckpoint(jobId)?.takeIf { it.step == 20 }
         val plan = when {
             checkpoint != null -> {
@@ -98,6 +109,7 @@ class OrchestratorAgent(
                     ?: return AssistantResult("暂无可重复的任务。", false)
                 val last = JSONObject(repository.latestCheckpoint(previous.jobId)!!.stateJson)
                 val replay = Plan.parse(last.getJSONArray("steps"), tools, apps)
+                if (replay.steps.any { it.kind == "WRITE" }) return AssistantResult("写入不能通过重复任务重放。", false)
                 if (replay.steps.any { it.kind == "REMIND" }) return AssistantResult("请指定新的提醒时间。", false)
                 replay
             }
@@ -110,7 +122,22 @@ class OrchestratorAgent(
                 }
                 val args = goal.substringAfter("$id ", "").split('|').map { it.trim() }
                 try { Workflow.bind(skill, args, tools, apps) }
-                catch (_: Exception) { return AssistantResult("技能未启用、参数不匹配或工具已变更，请查看 /skills。", false) }
+                catch (_: Exception) {
+                    val fix = Workflow.repair(skill, args, tools, apps)
+                    if (fix != null) {
+                        learnLock.withLock {
+                            if (skills.getLatest(id)?.version == skill.version) {
+                                skills.save(skill.copy(lifecycleState = SkillLifecycleState.NEEDS_HEAL))
+                                skills.save(fix)
+                                repository.appendControlCard("SKILL_CARD", "修复流程 · ${skill.name} v${fix.version}",
+                                    listOf("同一服务的只读工具定义已更新，已重新校验参数并试跑。批准后需重新运行。"),
+                                    skillId = id, skillVersion = fix.version)
+                            }
+                        }
+                        return AssistantResult("已生成修复候选，等待审核。", false)
+                    }
+                    return AssistantResult("技能未启用、参数不匹配或工具已变更，请查看 /skills。", false)
+                }
             }
             else -> {
                 val recent = if (Regex("刚才|上一个|接着|继续|改成|上次|换成|再来|它们").containsMatchIn(goal))
@@ -119,8 +146,10 @@ class OrchestratorAgent(
 用户要求提醒时用 {"steps":[{"kind":"REMIND","title":"会话提醒","input":"提醒内容","args":{"at":具体毫秒时间戳}}]}。当前毫秒时间戳 ${System.currentTimeMillis()}。若时间不清楚先追问，提醒只在会话内显示。
 简单问答返回 {"answer":"直接回答"}。无法执行或涉及发送、支付、登录等操作返回 {"blocked":"原因"}。严禁虚构实时结果或宣称已操作。
 复杂任务拆为1到6个子任务，独立任务并行，依赖用从0开始的前序编号，返回 {"steps":[{"kind":"THINK","title":"简短标题","input":"具体写作、分析、翻译或规划指令","after":[]},{"kind":"THINK","title":"整理","input":"整理前一步","after":[0]}]}。
+当用户明确要求新建或修改笔记、任务、日程且有匹配的 WRITE 工具时，单独返回一步 {"kind":"WRITE","title":"写入内容","input":"用户意图","tool":"真实ID","args":{}}，args 必须填入明确参数。不得推断目标账号或编造参数，不允许把数据发送给第三人。
 实时查询用 {"kind":"LOOKUP","title":"标题","input":"检索词","tool":"实际工具ID","args":{"字段":"参数"},"app":"回退应用名","after":[]}。优先 MCP，匹配时同时提供回退应用。无工具时省略tool及args，无应用时省略app。只使用用户授权的目的，不得把偏好或历史隐私放进查询。无法查询时blocked。不能用THINK假装联网。
-可搜索应用：${apps.joinToString()}。可用只读工具（!必填）：${tools.joinToString("\n") { it.descriptor() }.take(3600)}"""
+无 MCP 可完成的界面浏览，可用 {"kind":"SCREEN","title":"浏览","app":"应用名","input":"TAP:分类|DOWN|READ"}。用 | 分隔，最后 READ。仅允许 TAP:搜索/首页/详情/分类/下一页/视频/文章/路线/最新 等导航文字，FIND:搜索词 填入搜索框，WAIT:文字，DOWN，UP，READ。单纯搜索用 LOOKUP。不得访问敏感页面。
+可搜索应用：${apps.joinToString()}。可用工具（!必填）：${tools.joinToString("\n") { it.descriptor() }.take(3600)}"""
                 val reference = listOf(preferences, recent).filter { it.isNotBlank() }.joinToString("\n")
                 var parsed: Plan? = null
                 for (attempt in 0..1) {
@@ -144,12 +173,29 @@ class OrchestratorAgent(
         }
         if (plan.steps.any { it.kind == "REMIND" } && !Regex("提醒|叫我|闹钟|remind|alarm", RegexOption.IGNORE_CASE).containsMatchIn(goal))
             return AssistantResult("没有明确的提醒请求，未安排提醒。", false)
+        val write = plan.steps.singleOrNull { it.kind == "WRITE" }
+        if (write != null && !WritePolicy.explicit(goal)) return AssistantResult("需要明确指定写入目标和内容，未执行。", false)
         if (plan.external && approved == null) {
             val payload = JSONObject().put("steps", JSONArray(plan.encode())).put("expires", System.currentTimeMillis() + 300000)
                 .put("nonce", UUID.randomUUID()).put("model", config.baseUrl + "|" + config.model).toString()
             repository.requestPlan(jobId, payload, PlanTicket.issue(jobId, payload),
-                listOf("确认以下步骤，提醒仅在会话内显示，可能延迟。结果将交给 ${config.model} 汇总。5 分钟内有效。") + plan.describe(tools))
+                listOf(if (write != null) "确认后立即修改外部服务。授权有效期 5 分钟。" else "结果将交给 ${config.model} 汇总。提醒只在会话内显示，可能延迟。5 分钟内有效。") + plan.describe(tools))
             return null
+        }
+        if (write != null) {
+            val cap = tools.single { it.id == write.tool && it.write }
+            val client = McpClient(cap.endpoint, true)
+            val fresh = client.discover().single { it.id == cap.id && it.write }
+            try {
+                val receipt = client.write(fresh, write.args) {
+                    settings.mcpServers().any { it.enabled && it.writable && it.url == cap.endpoint } &&
+                        repository.claimWrite(jobId, requireNotNull(approved), cap.name, cap.id)
+                }
+                if (receipt != null) repository.resolveWrite("mcp-$jobId", true, "已写入 ${cap.name} · 回执 $receipt")
+            } finally {
+                withContext(NonCancellable) { repository.showUnknownWrite("mcp-$jobId") }
+            }
+            return AssistantResult("未取得写入回执，请核对。", false)
         }
         if (checkpoint == null) repository.saveCheckpoint(jobId, 20, JSONObject().put("steps", JSONArray(plan.encode())).toString())
         val history = repository.children(jobId)
@@ -179,7 +225,7 @@ class OrchestratorAgent(
                         }
                     } else lookup(step, tools)
                 } ?: Outcome("子任务超时", false)
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { Outcome("子任务执行失败（${e.javaClass.simpleName}）", false) }
+            } catch (e: CancellationException) { throw e } catch (_: BudgetReached) { Outcome("今日模型预算已用完", false) } catch (e: Exception) { Outcome("子任务执行失败（${e.javaClass.simpleName}）", false) }
             currentCoroutineContext().ensureActive()
             repository.transition(id, setOf(TaskStatus.RUNNING), if (result.ok) TaskStatus.SUCCEEDED else TaskStatus.FAILED, result.text)
             result
@@ -208,7 +254,13 @@ class OrchestratorAgent(
         }
         currentCoroutineContext().ensureActive()
         if (step.app.isNotEmpty()) {
-            val result = VirtualSearch.search(context, step.app, step.input)
+            val pkg = VirtualSearch.targets(settings.allowedApps)[step.app] ?: return Outcome("应用授权已撤销", false)
+            if (!com.github.kirer.agent.accessibility.AgentAccessibilityService.connected)
+                return Outcome("请启用 Agent 无障碍服务。", false)
+            if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission())
+                return Outcome("跨应用虚拟屏需要启动 Shizuku 并授权 Agent。", false)
+            val result = if (step.kind == "SCREEN") VirtualSearch.navigate(context, pkg, step.input)
+                else VirtualSearch.search(context, pkg, step.input)
             if (result != null) return Outcome("${step.app} · 页面摘录\n" + PiiRedactor.redact(result).text, true)
         }
         return Outcome("没有可验证的结果，请检查 MCP、目标应用、Shizuku 及无障碍授权。", false)

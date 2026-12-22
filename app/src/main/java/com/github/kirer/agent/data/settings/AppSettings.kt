@@ -33,12 +33,25 @@ data class McpServerConfig(
     val name: String,
     val url: String,
     val enabled: Boolean,
+    val writable: Boolean = false,
 )
 
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _themeMode = MutableStateFlow(readThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode
+
+    var autoRecall: Boolean
+        get() = prefs.getBoolean("auto_recall", false)
+        set(value) { prefs.edit().putBoolean("auto_recall", value).apply() }
+
+    var allowedApps: Set<String>
+        get() = prefs.getStringSet("allowed_apps", emptySet()).orEmpty().toSet()
+        set(value) { prefs.edit().putStringSet("allowed_apps", value).apply() }
+
+    var dailyTokens: Int
+        get() = prefs.getInt("daily_tokens", 100000)
+        set(value) { prefs.edit().putInt("daily_tokens", value.coerceIn(1000, 10000000)).apply() }
 
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
@@ -79,6 +92,7 @@ class AppSettings(context: Context) {
                             name = item.optString("name"),
                             url = item.optString("url"),
                             enabled = item.optBoolean("enabled", true),
+                                writable = item.optBoolean("writable"),
                         ),
                     )
                 }
@@ -94,7 +108,8 @@ class AppSettings(context: Context) {
                     .put("id", server.id)
                     .put("name", server.name)
                     .put("url", server.url)
-                    .put("enabled", server.enabled),
+                    .put("enabled", server.enabled)
+                    .put("writable", server.writable),
             )
         }
         prefs.edit().putString(KEY_MCP_SERVERS, array.toString()).apply()

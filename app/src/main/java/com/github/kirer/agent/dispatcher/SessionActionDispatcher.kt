@@ -140,6 +140,9 @@ class SessionActionDispatcher(
             }
             return
         }
+        if ((context.applicationContext as com.github.kirer.agent.AgentApplication).container.settings.autoRecall) {
+            com.github.kirer.agent.memory.PreferenceLearner.observe(repository, text)
+        }
         runtimeManager.startNewTask(text)
     }
 
@@ -287,6 +290,10 @@ class SessionActionDispatcher(
     }
 
     private suspend fun handleReconcile(actionId: String, sent: Boolean) {
+        if (actionId.startsWith("mcp-")) {
+            repository.resolveWrite(actionId, sent)
+            return
+        }
         val result = approvalManager.resolveReconciliation(actionId, sent)
         if (result is ApprovalOutcome.Failed) {
             repository.appendAssistantMessage(result.reason)

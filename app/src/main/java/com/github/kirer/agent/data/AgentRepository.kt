@@ -71,7 +71,7 @@ class AgentRepository(private val database: AgentDatabase) {
                 itemId = when (kind) {
                     "SKILL_CARD" -> "skill-$skillId-$skillVersion"
                     "PLAN" -> "plan-${approvalId!!.split(':')[1]}"
-                    "RECONCILE_CARD" -> "reconcile-$reconcileId"
+                    "MCP_RECONCILE", "RECONCILE_CARD" -> "reconcile-$reconcileId"
                     else -> UUID.randomUUID().toString()
                 },
                 sessionId = AppIdentity.MAIN_SESSION_ID,
@@ -205,6 +205,49 @@ class AgentRepository(private val database: AgentDatabase) {
         }
     }
 
+    suspend fun claimWrite(id: String, approved: String, target: String, fingerprint: String): Boolean =
+        database.withTransaction {
+            val raw = taskDao.latestCheckpoint(id)?.stateJson ?: return@withTransaction false
+            val now = System.currentTimeMillis()
+            if (!com.github.kirer.agent.orchestrator.PlanTicket.valid(approved, id, raw, now) ||
+                approvalDao.getAction("mcp-$id") != null) return@withTransaction false
+            if (!transition(id, setOf(TaskStatus.RUNNING), TaskStatus.NEEDS_RECONCILIATION,
+                    "写入已进入派发阶段，等待回执")) return@withTransaction false
+            approvalDao.upsertAction(ActionExecutionEntity(
+                actionId = "mcp-$id", jobId = id, idempotencyKey = "mcp-$id",
+                riskLevel = com.github.kirer.agent.policy.RiskLevel.EXTERNAL_LOW,
+                actionType = "MCP_WRITE", dispatchState = DispatchState.DISPATCHED_UNKNOWN,
+                packageName = target, notificationKey = null, actionIndex = null, canonicalFieldsJson = "{}",
+                approvalId = approved, precheckFingerprint = fingerprint, reconcileStatus = ReconcileStatus.PENDING,
+                resultDetail = null, createdAt = now, updatedAt = now))
+            true
+        }
+
+    suspend fun resolveWrite(actionId: String, applied: Boolean, receipt: String? = null): Boolean =
+        database.withTransaction {
+            val action = approvalDao.getAction(actionId) ?: return@withTransaction false
+            if (action.actionType != "MCP_WRITE" || action.dispatchState != DispatchState.DISPATCHED_UNKNOWN)
+                return@withTransaction false
+            val detail = receipt ?: if (applied) "已核对写入成功" else "已核对未写入，不会重放"
+            if (!transition(action.jobId, setOf(TaskStatus.NEEDS_RECONCILIATION),
+                    if (applied) TaskStatus.SUCCEEDED else TaskStatus.FAILED, detail)) return@withTransaction false
+            approvalDao.upsertAction(action.copy(
+                dispatchState = if (applied) DispatchState.CONFIRMED else DispatchState.FAILED,
+                reconcileStatus = if (applied) ReconcileStatus.CONFIRMED_SENT else ReconcileStatus.CONFIRMED_NOT_SENT,
+                resultDetail = detail, updatedAt = System.currentTimeMillis()))
+            sessionDao.getItem("reconcile-$actionId")?.let {
+                sessionDao.upsert(it.copy(type = SessionItemType.ASSISTANT_MESSAGE, payloadJson = SessionPayloads.message(detail)))
+            }
+            true
+        }
+
+    suspend fun showUnknownWrite(id: String) = database.withTransaction {
+        val action = approvalDao.getAction(id) ?: return@withTransaction
+        if (action.dispatchState == DispatchState.DISPATCHED_UNKNOWN)
+            appendControlCard("MCP_RECONCILE", "核对写入结果", listOf(action.packageName.orEmpty(),
+                "请在目标服务核对，不会自动重试。"), reconcileId = id)
+    }
+
     suspend fun requestPlan(jobId: String, payload: String, token: String, lines: List<String>) =
         database.withTransaction {
             if (transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.WAITING_USER, "等待确认执行计划")) {
@@ -232,6 +275,8 @@ class AgentRepository(private val database: AgentDatabase) {
         taskDao.upsertCheckpoint(checkpoint)
         return checkpoint
     }
+
+    suspend fun tokensSince(since: Long) = modelCallDao.tokensSince(since)
 
     suspend fun recordModelCall(call: ModelCallEntity) {
         modelCallDao.insert(call)
@@ -288,6 +333,10 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun restoreUnconfirmed() {
         approvalDao.unknown().forEach {
+            if (it.actionType == "MCP_WRITE") {
+                showUnknownWrite(it.actionId)
+                return@forEach
+            }
             appendControlCard("RECONCILE_CARD", "核对上次发送", listOf(it.packageName.orEmpty(), "发送结果未知，请核对。"), reconcileId = it.actionId)
         }
     }
@@ -358,7 +407,7 @@ class AgentRepository(private val database: AgentDatabase) {
     suspend fun cancelTask(jobId: String): Boolean {
         return database.withTransaction {
             val task = taskDao.getTask(jobId) ?: return@withTransaction false
-            if (task.status.isTerminal) return@withTransaction false
+            if (task.status.isTerminal || task.status == TaskStatus.NEEDS_RECONCILIATION) return@withTransaction false
             val updated = task.copy(
                 status = TaskStatus.CANCELLED,
                 resultSummary = "已取消",

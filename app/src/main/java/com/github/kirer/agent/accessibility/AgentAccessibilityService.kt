@@ -33,8 +33,9 @@ class AgentAccessibilityService : AccessibilityService() {
 
         fun displayRoot(id: Int, pkg: String): AccessibilityNodeInfo? {
             if (android.os.Build.VERSION.SDK_INT < 30 || id <= 0) return null
-            return instance?.windowsOnAllDisplays?.get(id)?.firstOrNull { it.isFocused }
-                ?.root?.takeIf { it.packageName?.toString() == pkg }
+            val windows = instance?.windowsOnAllDisplays?.get(id) ?: return null
+            val window = windows.singleOrNull { it.isFocused } ?: windows.singleOrNull()
+            return window?.root?.takeIf { it.packageName?.toString() == pkg }
         }
 
         fun clickByText(text: String): Boolean = instance?.clickText(text) == true

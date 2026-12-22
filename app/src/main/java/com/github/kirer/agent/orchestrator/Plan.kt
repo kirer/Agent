@@ -15,6 +15,7 @@ data class Step(
     val args: JSONObject,
     val app: String,
     val after: List<Int>,
+    val toolIdentity: String = "",
 ) {
     fun json() = JSONObject().put("title", title).put("kind", kind).put("input", input)
         .put("tool", tool).put("args", args).put("app", app).put("after", JSONArray(after))
@@ -27,8 +28,8 @@ class Plan(val steps: List<Step>) {
     fun encode() = JSONArray(steps.map { it.json() }).toString()
     fun describe(tools: List<Capability>) = steps.mapIndexed { i, s ->
         val target = tools.find { it.id == s.tool }
-        val route = if (s.kind == "REMIND") "会话提醒 · ${java.util.Date(s.args.getLong("at"))} · ${s.input}" else listOfNotNull(target?.let { "${it.endpoint} · ${it.name} ${s.args}" },
-            s.app.takeIf { it.isNotEmpty() }?.let { "虚拟屏 $it 搜索「${s.input}」" }).joinToString(" → ")
+        val route = if (s.kind == "REMIND") "会话提醒 · ${java.util.Date(s.args.getLong("at"))} · ${s.input}" else listOfNotNull(target?.let { "${if (it.write) "写入" else "读取"} · ${it.endpoint} · ${it.name} ${s.args}" },
+            s.app.takeIf { it.isNotEmpty() }?.let { if (s.kind == "SCREEN") "虚拟屏 $it：${s.input}" else "虚拟屏 $it 搜索「${s.input}」" }).joinToString(" → ")
         "${i + 1}. ${s.title} " + route.ifBlank { s.input.take(160) }
     }
 
@@ -49,16 +50,24 @@ class Plan(val steps: List<Step>) {
                         require(step.app.isEmpty() && step.tool.isEmpty() && step.args.length() == 1 && step.input.length <= 200)
                         require(step.args.getLong("at") > 0)
                     }
+                    "SCREEN" -> {
+                        require(step.app in apps && step.tool.isBlank() && step.args.length() == 0)
+                        com.github.kirer.agent.runtime.ScreenRoute.parse(step.input)
+                    }
+                    "WRITE" -> {
+                        require(array.length() == 1 && step.app.isEmpty() && step.args.length() > 0)
+                        require(tools.singleOrNull { it.id == step.tool && it.write }?.accepts(step.args) == true)
+                    }
                     "LOOKUP" -> {
                         require(step.tool.isNotEmpty() || step.app.isNotEmpty())
                         if (step.app.isNotEmpty()) require(step.app in apps && step.input.length <= 96 &&
                             !Regex("""[\p{Cc}\p{Cf}]""").containsMatchIn(step.input))
-                        if (step.tool.isNotEmpty()) require(tools.singleOrNull { it.id == step.tool }?.accepts(step.args) == true)
+                        if (step.tool.isNotEmpty()) require(tools.singleOrNull { it.id == step.tool && !it.write }?.accepts(step.args) == true)
                         else require(step.args.length() == 0)
                     }
                     else -> throw IllegalArgumentException("unknown capability")
                 }
-                step
+                step.copy(toolIdentity = tools.firstOrNull { it.id == step.tool }?.identity.orEmpty())
             })
         }
     }
@@ -78,4 +87,11 @@ class GraphRunner(limit: Int = 3) {
         }
         jobs.awaitAll()
     }
+}
+
+object WritePolicy {
+    fun explicit(goal: String): Boolean =
+        !Regex("不要|不用|禁止|别|取消|删除|付款|转账|发送|邀请|共享|密码|验证码|(?i:don't|do not|delete|send|share|pay)").containsMatchIn(goal) &&
+            Regex("创建|新建|添加|新增|修改|更新|保存|写入|追加|完成待办|(?i:remember to|create|add|update|save|append|complete)").containsMatchIn(goal) &&
+            Regex("笔记|便签|任务|日程|待办|日历|事件|(?i:note|task|todo|event|calendar)").containsMatchIn(goal)
 }

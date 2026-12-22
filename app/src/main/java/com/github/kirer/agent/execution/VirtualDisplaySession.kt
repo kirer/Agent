@@ -23,8 +23,10 @@ class VirtualDisplaySession(
     private val width: Int = 1080,
     private val height: Int = 2400,
     private val captureFrames: Boolean = true,
+    private val accessibleDisplay: Boolean = false,
 ) {
     private var display: VirtualDisplay? = null
+    private var fixture: android.app.Presentation? = null
     private var reader: ImageReader? = null
     private val lastFrame = AtomicReference<Bitmap?>(null)
 
@@ -48,13 +50,27 @@ class VirtualDisplaySession(
             height,
             density,
             imageReader.surface,
-            0,
+            if (accessibleDisplay)
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
+            else 0,
         ) ?: error("createVirtualDisplay returned null")
         display = virtualDisplay
         virtualDisplay.display.displayId
     }
 
     fun launchPackage(packageName: String): Result<Unit> = runCatching {
+        if (com.github.kirer.agent.BuildConfig.DEBUG && packageName == context.packageName && Build.VERSION.SDK_INT >= 26) {
+            val screen = requireNotNull(display).display
+            Handler(Looper.getMainLooper()).post {
+                if (screen.isValid) {
+                    val type = Class.forName(context.packageName + ".ScreenFixture")
+                    val constructor = type.getConstructor(Context::class.java, android.view.Display::class.java)
+                    fixture = (constructor.newInstance(context, screen) as android.app.Presentation).apply { show() }
+                }
+            }
+            return@runCatching Unit
+        }
         val pm = context.packageManager
         val intent = pm.getLaunchIntentForPackage(packageName)
             ?: pm.queryIntentActivities(
@@ -71,7 +87,7 @@ class VirtualDisplaySession(
             val result = ShizukuBridge.runShellCommand(
                 listOf("am", "start", "--display", displayId.toString(), "-n", component),
             )
-            if (!result.contains("Starting:") && !result.contains("Status: ok")) error(result)
+            check(result.startsWith("exit=0 ") && (result.contains("Starting:") || result.contains("Status: ok")))
             return@runCatching Unit
         }
         if (Build.VERSION.SDK_INT >= 26) {
@@ -92,6 +108,7 @@ class VirtualDisplaySession(
     }
 
     fun stop() {
+        Handler(Looper.getMainLooper()).post { fixture?.dismiss(); fixture = null }
         display?.release()
         display = null
         reader?.close()

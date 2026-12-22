@@ -11,7 +11,9 @@ import java.net.URL
 fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
     .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
-data class Capability(val id: String, val endpoint: String, val name: String, val schema: JSONObject) {
+data class Capability(val id: String, val endpoint: String, val name: String, val schema: JSONObject, val write: Boolean = false) {
+    val identity get() = digest("$endpoint|$name|$write")
+
     fun accepts(args: JSONObject): Boolean {
         val fields = schema.optJSONObject("properties") ?: JSONObject()
         val required = schema.optJSONArray("required") ?: JSONArray()
@@ -35,16 +37,17 @@ data class Capability(val id: String, val endpoint: String, val name: String, va
     fun descriptor(): String {
         val fields = schema.optJSONObject("properties") ?: JSONObject()
         val required = schema.optJSONArray("required") ?: JSONArray()
-        return "$id $name " + fields.keys().asSequence().joinToString { k ->
+        return "$id ${if (write) "WRITE" else "LOOKUP"} $name " + fields.keys().asSequence().joinToString { k ->
             k + ":" + fields.getJSONObject(k).optString("type") +
                 if ((0 until required.length()).any { required.getString(it) == k }) "!" else ""
         }
     }
 }
 
-class McpClient(private val endpoint: String) {
+class McpClient(private val endpoint: String, private val writable: Boolean = false) {
     private var session: String? = null
     private var sequence = 2
+    private val discovered = mutableSetOf<String>()
 
     suspend fun discover(): List<Capability> {
         post(1, "initialize", JSONObject().put("protocolVersion", "2025-03-26")
@@ -60,20 +63,36 @@ class McpClient(private val endpoint: String) {
             val tools = page.getJSONArray("tools")
             for (i in 0 until tools.length()) {
                 val tool = tools.getJSONObject(i)
-                if (!allowed(tool)) continue
+                if (!allowed(tool, writable)) continue
                 val name = tool.getString("name")
-                result += Capability(digest(endpoint + "|" + tool).take(16), endpoint, name, tool.getJSONObject("inputSchema"))
+                result += Capability(digest(endpoint + "|" + tool).take(16), endpoint, name, tool.getJSONObject("inputSchema"), name in writes)
             }
             cursor = page.optString("nextCursor", "")
             if (cursor.isEmpty()) break
         }
-        return result.distinctBy { it.name }.take(24)
+        return result.distinctBy { it.name }.take(24).also { list -> discovered.addAll(list.map { it.id }) }
     }
 
     suspend fun call(tool: Capability, args: JSONObject): String? {
-        require(tool.endpoint == endpoint && tool.accepts(args))
+        require(!tool.write && tool.name !in writes)
+        return invokeTool(tool, args)
+    }
+
+    suspend fun write(tool: Capability, args: JSONObject, claim: suspend () -> Boolean): String? {
+        require(writable && tool.write && tool.name in writes && tool.id in discovered && tool.accepts(args))
+        check(claim())
+        return invokeTool(tool, args)
+    }
+
+    private suspend fun invokeTool(tool: Capability, args: JSONObject): String? {
+        require(tool.endpoint == endpoint && tool.id in discovered && tool.accepts(args))
         val result = post(sequence++, "tools/call", JSONObject().put("name", tool.name).put("arguments", args))
         if (result.optBoolean("isError")) return null
+        if (tool.write) {
+            val receipt = result.optJSONObject("structuredContent") ?: return null
+            if (receipt.optBoolean("success") != true) return null
+            return receipt.optString("id").takeIf { it.matches(Regex("[a-zA-Z0-9._-]{1,90}")) && it != "null" }
+        }
         val content = result.optJSONArray("content") ?: JSONArray()
         val text = result.optJSONObject("structuredContent")?.toString() ?:
             (0 until content.length()).map { content.getJSONObject(it) }
@@ -98,7 +117,9 @@ class McpClient(private val endpoint: String) {
             session?.let { conn.setRequestProperty("Mcp-Session-Id", it) }
             val body = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
             if (id != null) body.put("id", id)
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val bytes = body.toString().toByteArray()
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { it.write(bytes) }
             check(conn.responseCode in 200..299)
             if (id == null) return JSONObject()
             if (id == 1) session = conn.getHeaderField("Mcp-Session-Id")
@@ -127,17 +148,24 @@ class McpClient(private val endpoint: String) {
     }
 
     companion object {
-        fun allowed(tool: JSONObject): Boolean {
+        private val writes = setOf("create_note", "append_note", "update_note", "create_task",
+            "add_todo", "create_todo", "update_task", "complete_task", "create_event", "update_event")
+
+        fun allowed(tool: JSONObject, writable: Boolean = false): Boolean {
             val annotations = tool.optJSONObject("annotations") ?: return false
             val schema = tool.optJSONObject("inputSchema") ?: return false
             val fields = schema.optJSONObject("properties") ?: JSONObject()
             val name = tool.optString("name")
+            if (annotations.optBoolean("destructiveHint")) return false
+            if (name in writes) {
+                if (!writable || annotations.opt("readOnlyHint") != false || fields.length() == 0) return false
+            } else if (annotations.opt("readOnlyHint") != true ||
+                Regex("(?i)exec|buy|purchase|shell|payment|delete|upload|password|token|command|transfer|send|write|update|create|append|remove").containsMatchIn(name)) return false
             return name.matches(Regex("[a-zA-Z0-9_.-]{1,64}")) &&
-                !Regex("(?i)exec|buy|purchase|shell|payment|delete|upload|password|token|command|transfer|send|write|update|create").containsMatchIn(name) &&
-                annotations.opt("readOnlyHint") == true && !annotations.optBoolean("destructiveHint") &&
                 schema.optString("type", "object") == "object" && fields.length() <= 16 &&
                 fields.keys().asSequence().all { key ->
                     key.matches(Regex("[a-zA-Z0-9_-]{1,48}")) &&
+                        !Regex("(?i)recipient|attendee|invite|password|credential|token|webhook|callback|notify|share").containsMatchIn(key) &&
                         fields.optJSONObject(key)?.optString("type") in setOf("string", "boolean", "integer", "number")
                 }
         }
