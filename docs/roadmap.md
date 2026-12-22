@@ -169,3 +169,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M14 单会话与设置界面
 
 [需求](phases/M14-interface/REQUIREMENTS.md) · [设备验收](phases/M14-interface/ACCEPTANCE.md)
+
+## M15 会话连续性
+
+见 [需求](phases/M15-context/REQUIREMENTS.md)。
