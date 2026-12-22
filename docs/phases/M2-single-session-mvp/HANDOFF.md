@@ -6,7 +6,7 @@
 - 分支：`main`。
 - 下一阶段：M3 高安全通知闭环。
 - 远端：仍未配置。
-- 最近实现提交：待 M2 首次提交后填写。
+- 最近实现提交：`ae318ce`，`feat: add M2 single-session core and persistence`。
 
 ## 已完成并验证
 

@@ -23,3 +23,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T09:15:00Z	M2	单活动任务用 Mutex 串行，自然语言输入在已有活动任务时不创建新任务	满足 M2 单任务约束	docs/phases/M2-single-session-mvp/ACCEPTANCE.md	verified
 2026-12-22T09:18:00Z	M2	假网关完成 CHECKPOINT 到 SUCCEEDED 的闭环，非法 action 被策略拒绝	验证模型边界和检查点恢复	docs/phases/M2-single-session-mvp/evidence/db-complete.txt	verified
 2026-12-22T09:20:00Z	M2	用持久化任务重启验证检查点和 RUNNING 恢复	重启后 CHECKPOINTED 保留，seed RUNNING 后出现 TASK_RECOVERING 并完成	docs/phases/M2-single-session-mvp/evidence/db-recovery.txt	verified
+2026-12-22T09:24:00Z	M2	M2 验收通过，进入 M3 前交接	单会话、Room、检查点、假网关、斜杠指令和恢复路径均有证据	docs/phases/M2-single-session-mvp/ACCEPTANCE.md	verified
