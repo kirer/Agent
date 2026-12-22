@@ -67,6 +67,21 @@ class RuntimeManager(
         return cancelled
     }
 
+    suspend fun pauseForUserIntervention(): Int {
+        val active = repository.getActiveTasks().filter {
+            it.status == TaskStatus.RUNNING || it.status == TaskStatus.RECOVERING
+        }
+        if (active.isEmpty()) return 0
+        active.forEach { task ->
+            repository.updateTaskStatus(task.jobId, TaskStatus.PAUSED_BY_USER, "检测到用户操作")
+            repository.appendEvent(task.jobId, "PAUSED_BY_USER")
+            repository.upsertTaskCard(task.jobId, task.title, TaskStatus.PAUSED_BY_USER, "检测到用户操作", false)
+            lockManager.releaseWaitingLocks(task.jobId)
+        }
+        repository.appendAssistantMessage("检测到用户操作，已暂停 ${active.size} 个任务。")
+        return active.size
+    }
+
     suspend fun recoverInterruptedTasks() {
         repository.getRunningTasks().forEach { task ->
             repository.updateTaskStatus(task.jobId, TaskStatus.RECOVERING)

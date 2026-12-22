@@ -294,6 +294,10 @@ private fun ControlCard(
                         OutlinedButton(onClick = { onRejectSkill(skillId, version) }) { Text("拒绝 Skill") }
                     }
                 }
+
+                "DOCTOR" -> OutlinedButton(onClick = {
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                }) { Text("打开设置") }
             }
         }
     }

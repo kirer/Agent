@@ -1,0 +1,4 @@
+Third-round device evidence
+- /doctor rendered a card ending with button "打开设置"
+- app launched normally after Echo wiring install; no FATAL EXCEPTION in logcat tail
+- Echo end-to-end user touch test not performed

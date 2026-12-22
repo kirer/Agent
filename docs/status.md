@@ -6,6 +6,8 @@
 
 第二轮：Keystore 记忆加密、/approvals 列表、continue/stop 控制词和红队单测完成；Echo 接线、/profiles、前台服务/WorkManager 等待后续。
 
+第三轮：Echo→PAUSED_BY_USER 接线与 /doctor 打开设置按钮已接入；详见 docs/production-hardening/ACCEPTANCE-round3.md。
+
 M6 已完成，M0 到 M6 全部阶段交付完成。
 
 M6 实现提交：`381db62`。

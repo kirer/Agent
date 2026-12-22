@@ -3,7 +3,11 @@ package com.github.kirer.agent.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.os.SystemClock
 import com.github.kirer.agent.execution.ScreenSnapshot
+import com.github.kirer.agent.execution.EchoWindowTracker
+import com.github.kirer.agent.execution.EchoDecision
+import com.github.kirer.agent.execution.ObservedAccessibilityEvent
 
 class AgentAccessibilityService : AccessibilityService() {
     companion object {
@@ -13,6 +17,9 @@ class AgentAccessibilityService : AccessibilityService() {
         @Volatile
         var connected: Boolean = false
             private set
+
+        @Volatile
+        var onUserIntervention: (() -> Unit)? = null
 
         fun snapshotActiveWindow(expectedText: String? = null): ScreenSnapshot {
             val service = instance
@@ -27,6 +34,8 @@ class AgentAccessibilityService : AccessibilityService() {
         fun clickByText(text: String): Boolean = instance?.clickText(text) == true
     }
 
+    private val echoTracker = EchoWindowTracker()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -39,7 +48,13 @@ class AgentAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val decision = echoTracker.onEvent(
+            ObservedAccessibilityEvent(event.eventType, event.windowId, event.eventTime),
+        )
+        if (decision == EchoDecision.USER_INTERVENTION) onUserIntervention?.invoke()
+    }
 
     override fun onInterrupt() = Unit
 
@@ -88,6 +103,13 @@ class AgentAccessibilityService : AccessibilityService() {
     private fun clickText(text: String): Boolean {
         return runCatching {
             val root = rootInActiveWindow ?: return false
+            val windowId = root.windowId
+            echoTracker.register(
+                "click-${SystemClock.uptimeMillis()}",
+                windowId,
+                setOf(AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
+                SystemClock.uptimeMillis(),
+            )
             val target = findNode(root, text, 0) ?: return false
             var clickable: AccessibilityNodeInfo? = target
             while (clickable != null && !clickable.isClickable) clickable = clickable.parent

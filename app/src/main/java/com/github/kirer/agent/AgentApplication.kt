@@ -13,6 +13,11 @@ import com.github.kirer.agent.policy.ApprovalManager
 import com.github.kirer.agent.runtime.RuntimeManager
 import com.github.kirer.agent.scheduler.ResourceLockManager
 import com.github.kirer.agent.skill.SkillStore
+import com.github.kirer.agent.accessibility.AgentAccessibilityService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AppContainer(context: Context) {
     val database: AgentDatabase = AgentDatabase.getInstance(context)
@@ -34,5 +39,10 @@ class AgentApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        AgentAccessibilityService.onUserIntervention = {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                container.runtimeManager.pauseForUserIntervention()
+            }
+        }
     }
 }
