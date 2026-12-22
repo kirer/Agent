@@ -10,8 +10,8 @@
 | M1 | Phase 0 | 真机能力探针和设备能力矩阵 | 已完成 |
 | M2 | Phase 1 | 严格单会话内核 MVP | 已完成 |
 | M3 | Phase 2 | 高安全通知闭环 | 已完成 |
-| M4 | Phase 3 | 前台 GUI Driver 与触控礼让 | 下一步 |
-| M5 | Phase 4 | 并发调度、上下文隔离与记忆 | 未开始 |
+| M4 | Phase 3 | 前台 GUI Driver 与触控礼让 | 已完成 |
+| M5 | Phase 4 | 并发调度、上下文隔离与记忆 | 下一步 |
 | M6 | Phase 5 | 参数化 Skill 与诊断生态 | 未开始 |
 
 状态在 [status.md](status.md) 维护。上表只说明阶段顺序。

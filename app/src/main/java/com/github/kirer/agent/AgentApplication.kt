@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.data.local.AgentDatabase
+import com.github.kirer.agent.execution.AccessibilityDriver
 import com.github.kirer.agent.model.FakeModelGateway
 import com.github.kirer.agent.model.ModelGateway
 import com.github.kirer.agent.notification.NotificationDriver
@@ -17,6 +18,7 @@ class AppContainer(context: Context) {
     val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway)
     val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)
     val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
+    val accessibilityDriver: AccessibilityDriver = AccessibilityDriver()
 }
 
 class AgentApplication : Application() {

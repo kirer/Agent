@@ -1,5 +1,14 @@
 # Changelog
 
+## M4 前台 GUI Driver 与触控礼让
+
+- 统一 `ExecutionDriver` 契约和 `AccessibilityDriver`。
+- 主 manifest 注册 `AgentAccessibilityService`，debug-only `/m4probe` 验证节点读取和文本核验。
+- `EchoWindowTracker` 区分 Echo 与用户介入。
+- `AdapterRuleBundle`、摘要校验、版本范围和热加载回滚。
+- `TakeoverDecider`、`VisionFallbackPolicy` 和 `TAKEOVER_CARD` 文本支持。
+- 新增 7 项单元测试，总计 21 项。
+
 ## M3 高安全通知闭环
 
 - 数据库版本 2，增加 `action_executions`，迁移保留 M2 数据。

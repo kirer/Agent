@@ -1,0 +1,8 @@
+M4 accessibility driver device evidence (uiautomator)
+Enabled AgentAccessibilityService through MIUI settings; /m4probe output:
+无障碍 Driver 探头
+driver=accessibility available=true
+connected=true root=true
+nodes=30 clickable=3
+package=com.github.kirer.agent expectedTextFound=true
+verify=true (nodes=30, expectedTextFound=true)

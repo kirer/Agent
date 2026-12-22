@@ -1,8 +1,13 @@
 package com.github.kirer.agent.dispatcher
 
 import android.content.Context
+import com.github.kirer.agent.BuildConfig
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.diagnostics.DoctorChecker
+import com.github.kirer.agent.execution.AccessibilityDriver
+import com.github.kirer.agent.execution.ActionExpectation
+import com.github.kirer.agent.execution.CapabilityProbe
+import com.github.kirer.agent.execution.InspectRequest
 import com.github.kirer.agent.notification.NotificationDriver
 import com.github.kirer.agent.orchestrator.SlashCommand
 import com.github.kirer.agent.orchestrator.SlashCommandParser
@@ -26,6 +31,7 @@ class SessionActionDispatcher(
     private val runtimeManager: RuntimeManager,
     private val notificationDriver: NotificationDriver,
     private val approvalManager: ApprovalManager,
+    private val accessibilityDriver: AccessibilityDriver,
 ) {
     private val replyPattern = Regex("^/reply\\s+(\\d+)\\s+(.+)$", RegexOption.IGNORE_CASE)
 
@@ -43,6 +49,10 @@ class SessionActionDispatcher(
         val text = raw.trim()
         if (text.isEmpty()) return
         repository.appendUserMessage(text)
+        if (BuildConfig.DEBUG && text.equals("/m4probe", ignoreCase = true)) {
+            handleM4Probe()
+            return
+        }
         if (text.startsWith("/")) {
             val command = SlashCommandParser.parse(text)
             if (command == null) {
@@ -205,5 +215,22 @@ class SessionActionDispatcher(
 
     private suspend fun placeholder(kind: String, title: String, line: String) {
         repository.appendControlCard(kind, title, listOf(line))
+    }
+
+    private suspend fun handleM4Probe() {
+        val capability = accessibilityDriver.probe(CapabilityProbe())
+        val snapshot = accessibilityDriver.inspect(InspectRequest(expectedText = "Agent"))
+        val verified = accessibilityDriver.verify(ActionExpectation(expectedText = "Agent"))
+        repository.appendControlCard(
+            "M4_PROBE",
+            "无障碍 Driver 探头",
+            listOf(
+                "driver=${accessibilityDriver.id} available=${capability.available}",
+                "connected=${snapshot.serviceConnected} root=${snapshot.rootAvailable}",
+                "nodes=${snapshot.nodeCount} clickable=${snapshot.clickableCount}",
+                "package=${snapshot.packageName} expectedTextFound=${snapshot.expectedTextFound}",
+                "verify=${verified.verified} (${verified.detail})",
+            ),
+        )
     }
 }

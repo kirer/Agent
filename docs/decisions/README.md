@@ -13,5 +13,6 @@ ADR 记录会影响多个阶段或跨机器复现的选择。编号只增不减�
 | [ADR-0007](ADR-0007-capability-probe-boundaries.md) | 能力探针边界与阶段结论 | 已接受 |
 | [ADR-0008](ADR-0008-single-session-mvp-boundaries.md) | 单会话 MVP 的数据与运行时边界 | 已接受 |
 | [ADR-0009](ADR-0009-notification-approval-boundaries.md) | 通知审批与派发边界 | 已接受 |
+| [ADR-0010](ADR-0010-accessibility-driver-boundaries.md) | 无障碍 Driver 与规则包边界 | 已接受 |
 
 运行决策日志在 [decisions.tsv](decisions.tsv)。

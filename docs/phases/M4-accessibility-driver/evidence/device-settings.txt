@@ -1,0 +1,3 @@
+originalAccessibility=com.boyai.auma/com.google.android.accessibility.selecttospeak.SelectToSpeakService
+afterRestore=com.boyai.auma/com.google.android.accessibility.selecttospeak.SelectToSpeakService
+restoredMatch=True

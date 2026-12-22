@@ -31,3 +31,7 @@ ts	phase	decision	why	evidence	result
 2026-12-22T09:42:00Z	M3	RemoteInput 发送进入 DISPATCHED_UNKNOWN，用户点已发送后 CONFIRMED	不能自动确认送达，不自动重放	docs/phases/M3-notification-approval/evidence/db-confirmed.txt	verified
 2026-12-22T09:44:00Z	M3	无 RemoteInput 时生成 DRAFT_CARD 并提示打开目标 App	降级路径已通过真机 UI 验证	docs/phases/M3-notification-approval/evidence/m3-draft.png	verified
 2026-12-22T09:46:00Z	M3	M3 验收通过，进入 M4 前交接	通知监听、审批卡、派发前复核、核对卡和草稿降级均有设备证据	docs/phases/M3-notification-approval/ACCEPTANCE.md	verified
+2026-12-22T09:50:00Z	M4	新增无障碍 Driver 契约和主 manifest AgentAccessibilityService	前台 GUI 执行需要统一接口	docs/decisions/ADR-0010-accessibility-driver-boundaries.md	accepted
+2026-12-22T09:53:00Z	M4	EchoWindowTracker 采用窗口、类型、时间三匹配	只把自身事件判为 Echo，其他事件判为用户介入	docs/phases/M4-accessibility-driver/ACCEPTANCE.md	verified
+2026-12-22T09:55:00Z	M4	规则包使用 SHA-256 内容摘要占位签名，stage 校验通过才 commit	不伪造真实加密签名，失败保持旧版本	docs/phases/M4-accessibility-driver/ACCEPTANCE.md	verified
+2026-12-22T09:57:00Z	M4	/m4probe 实测无障碍 Driver available=true root=true nodes=30	真机验证读树和文本核验	docs/phases/M4-accessibility-driver/evidence/ui-flow.txt	verified

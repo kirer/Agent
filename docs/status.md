@@ -2,13 +2,11 @@
 
 更新时间：2026-12-22
 
-M3 已完成，下一阶段是 M4 前台 GUI Driver 与触控礼让。
-
-M3 实现提交：`5758d77`。
+M4 已完成，下一阶段是 M5 并发调度、上下文隔离与记忆。
 
 ## 当前阶段
 
-M0、M1、M2 和 M3 已完成。下一阶段是 M4 前台 GUI Driver 与触控礼让，尚未开始。
+M0 到 M4 已完成。下一阶段是 M5 并发调度、上下文隔离与记忆，尚未开始。
 
 ## 已完成
 
@@ -29,6 +27,8 @@ M0、M1、M2 和 M3 已完成。下一阶段是 M4 前台 GUI Driver 与触控�
 - M3 的 `AgentNotificationListenerService`、`NotificationDriver`、`PolicyEngine`、`ApprovalManager`。
 - `APPROVAL_CARD`、`RECONCILE_CARD`、`DRAFT_CARD` 和批准、拒绝、核对按钮。
 - 数据库版本 2 和 `action_executions`，迁移保留 M2 数据。
+- M4 的 `ExecutionDriver` 契约、`AccessibilityDriver`、`AgentAccessibilityService`。
+- `EchoWindowTracker`、`AdapterRuleBundle`、`RuleBundleHotLoader`、`TakeoverDecider` 和 `VisionFallbackPolicy`。
 
 ## 已验证
 
@@ -55,6 +55,8 @@ M0、M1、M2 和 M3 已完成。下一阶段是 M4 前台 GUI Driver 与触控�
 - TOCTOU：取消通知后批准，状态 `ABORTED`，reconcile `NEEDS_RECONCILIATION`，不产生回复。
 - 无 RemoteInput 的测试通知进入 `DRAFT_CARD` 并显示打开目标 App 按钮。
 - 14 项单元测试通过，Debug 和 Release 构建通过。
+- `/m4probe` 真机输出：`driver=accessibility available=true`、`connected=true root=true`、`nodes=30 clickable=3`、`package=com.github.kirer.agent expectedTextFound=true`、`verify=true`。
+- 21 项单元测试通过，Debug 和 Release 构建通过。
 
 ## 未验证或已知限制
 
@@ -72,10 +74,13 @@ M0、M1、M2 和 M3 已完成。下一阶段是 M4 前台 GUI Driver 与触控�
 - 审批、通知和 GUI 执行尚未实现，属于 M3 到 M6。
 - M3 只验证本地测试通知的 RemoteInput 回复，真实第三方 App 回复未验证。
 - `FINANCIAL`、`DESTRUCTIVE` 等高风险动作只有策略单元测试，没有执行实现。
+- M4 的 Echo 判定和规则包回滚只有单元测试，没有真实用户触控时序测量。
+- 规则包签名是 SHA-256 内容摘要占位，不是真实公钥签名。
+- 没有真实第三方 App 适配器；VISION 未接入真实 VLM。
 
 ## 下一步
 
-进入 M4。先写 `docs/phases/M4-accessibility-driver/` 下的需求、设计和实现计划，再实现前台 GUI Driver、Echo 过滤、规则包热加载和触控礼让。
+进入 M5。先写 `docs/phases/M5-concurrency-memory/` 下的需求、设计和实现计划，再实现多任务选择卡、资源锁、上下文隔离和四层记忆。
 
 ## 复现命令
 
@@ -86,4 +91,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -W -n com.github.kirer.agent/.MainActivity
 ```
 
-证据见 [M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
+证据见 [M4 ACCEPTANCE.md](phases/M4-accessibility-driver/ACCEPTANCE.md)、[M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
