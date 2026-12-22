@@ -70,3 +70,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T14:18:16Z	M15	按原问题定位重试	追问丢失前文和重复运算	docs/phases/M15-context/ACCEPTANCE.md	verified-chat
 2026-12-22T14:25:34Z	M16	浏览器专用查询路径	未安装百度应用	docs/phases/M16-browser/ACCEPTANCE.md	partial
 2026-12-22T14:32:24Z	M17	低风险自动执行和受控 AUI	用户要求减少审批及查看实时过程	docs/phases/M17-progress/ACCEPTANCE.md	partial
+2026-12-22T15:05:00Z	M18	显式人工接管与公开网页 AUI	用户会话内接管需求及安全边界	docs/decisions/ADR-0020-handoff.md; docs/phases/M18-handoff/ACCEPTANCE.md	partial

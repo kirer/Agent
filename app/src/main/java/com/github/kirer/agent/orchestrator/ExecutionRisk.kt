@@ -3,6 +3,7 @@ package com.github.kirer.agent.orchestrator
 import com.github.kirer.agent.model.PiiRedactor
 import com.github.kirer.agent.runtime.BrowserSearch
 import com.github.kirer.agent.runtime.Capability
+import com.github.kirer.agent.runtime.WebPage
 
 object ExecutionRisk {
     private val publicTools = setOf("search_web", "web_search", "search_products", "get_weather", "weather", "search_news", "search_places")
@@ -17,6 +18,8 @@ object ExecutionRisk {
             when (step.kind) {
                 "THINK", "REMIND" -> false
                 "LOOKUP" -> {
+                    if (step.app == WebPage.name) return@any step.tool.isNotEmpty() ||
+                        step.input !in WebPage.links(goal) || PiiRedactor.redact(goal).redacted
                     val tool = tools.singleOrNull { it.id == step.tool }
                     val safeTool = step.tool.isEmpty() || (tool != null && !tool.write && tool.name in publicTools &&
                         step.args.length() > 0 && step.args.keys().asSequence().all { key ->

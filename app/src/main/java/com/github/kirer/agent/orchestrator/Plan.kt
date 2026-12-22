@@ -60,7 +60,7 @@ class Plan(val steps: List<Step>) {
                     }
                     "LOOKUP" -> {
                         require(step.tool.isNotEmpty() || step.app.isNotEmpty())
-                        if (step.app.isNotEmpty()) require(step.app in apps && step.input.length <= 96 &&
+                        if (step.app.isNotEmpty()) require(step.app in apps && step.input.length <= (if (step.app == com.github.kirer.agent.runtime.WebPage.name) 600 else 96) &&
                             !Regex("""[\p{Cc}\p{Cf}]""").containsMatchIn(step.input))
                         if (step.tool.isNotEmpty()) require(tools.singleOrNull { it.id == step.tool && !it.write }?.accepts(step.args) == true)
                         else require(step.args.length() == 0)

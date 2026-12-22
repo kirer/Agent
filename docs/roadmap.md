@@ -180,3 +180,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M17 自动执行与过程卡
 
 见 [设计](phases/M17-progress/DESIGN.md)。
+
+## M18 人工接管与网页 AUI
+
+见 [需求](phases/M18-handoff/REQUIREMENTS.md) 与 [验收](phases/M18-handoff/ACCEPTANCE.md)。

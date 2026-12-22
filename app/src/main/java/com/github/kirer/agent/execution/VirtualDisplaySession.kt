@@ -1,6 +1,5 @@
 package com.github.kirer.agent.execution
 
-import com.github.kirer.agent.runtime.BrowserSearch
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
@@ -37,7 +36,26 @@ class VirtualDisplaySession(
         if (active.value === this) current.surface = surface ?: reader?.surface
     }
 
-    private var display: VirtualDisplay? = null
+    val control = ScreenControl()
+    fun ready() { if (owner != null) active.value = this }
+
+    suspend fun gesture(x: Int, y: Int, endX: Int, endY: Int, duration: Long): Boolean =
+        control.send {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val id = displayId
+                if (id <= 0 || active.value !== this@VirtualDisplaySession || !ShizukuBridge.hasPermission())
+                    return@withContext false
+                val start = listOf(x.coerceIn(0, width - 1).toString(), y.coerceIn(0, height - 1).toString())
+                val action = if (duration < 450 && kotlin.math.abs(x-endX) + kotlin.math.abs(y-endY) < 20)
+                    listOf("tap") + start
+                else listOf("swipe") + start + listOf(endX.coerceIn(0, width - 1).toString(),
+                    endY.coerceIn(0, height - 1).toString(), duration.coerceIn(80, 2500).toString())
+                runCatching { ShizukuBridge.runShellCommand(listOf("input", "touchscreen", "-d", id.toString()) + action)
+                    .startsWith("exit=0 ") }.getOrDefault(false)
+            }
+        }
+
+    @Volatile private var display: VirtualDisplay? = null
     private var fixture: android.app.Presentation? = null
     private var reader: ImageReader? = null
     private val lastFrame = AtomicReference<Bitmap?>(null)
@@ -72,15 +90,14 @@ class VirtualDisplaySession(
             else 0,
         ) ?: error("createVirtualDisplay returned null")
         display = virtualDisplay
-        if (owner != null) active.value = this
         virtualDisplay.display.displayId
     }
 
-    fun launchBaidu(query: String): Result<Unit> = runCatching {
+    fun launchWeb(target: String, browser: String): Result<Unit> = runCatching {
         val id = requireNotNull(display).display.displayId
         check(id > 0 && ShizukuBridge.hasPermission())
         val result = ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
-            "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", BrowserSearch.url(query), "-p", BrowserSearch.pkg))
+            "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", target, "-p", browser))
         check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
     }
 
@@ -136,6 +153,7 @@ class VirtualDisplaySession(
     @Synchronized
     fun stop() {
         active.compareAndSet(this, null)
+        control.close()
         Handler(Looper.getMainLooper()).post { fixture?.dismiss(); fixture = null }
         display?.release()
         display = null

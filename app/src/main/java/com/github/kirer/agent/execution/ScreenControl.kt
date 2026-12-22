@@ -1,0 +1,53 @@
+package com.github.kirer.agent.execution
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** One lock covers a whole observe/act cycle, never just the final click. */
+class ScreenControl {
+    private val gate = Mutex()
+    private val user = Any()
+    private val input = Mutex()
+    val manual = MutableStateFlow(false)
+    var generation = 0
+        private set
+    private var closed = false
+
+    suspend fun take() {
+        if (manual.value) return
+        gate.lock(user)
+        synchronized(this) {
+            if (closed) gate.unlock(user) else manual.value = true
+        }
+    }
+
+    suspend fun handBack() = input.withLock {
+        synchronized(this) {
+            if (manual.value) {
+                generation++
+                manual.value = false
+                gate.unlock(user)
+            }
+        }
+    }
+
+    suspend fun send(action: suspend () -> Boolean) = input.withLock { manual.value && action() }
+
+    suspend fun begin() {
+        gate.lock()
+        if (closed) {
+            gate.unlock()
+            throw kotlinx.coroutines.CancellationException("Display closed")
+        }
+    }
+    fun end() = gate.unlock()
+
+    @Synchronized fun close() {
+        closed = true
+        if (manual.value) {
+            manual.value = false
+            gate.unlock(user)
+        }
+    }
+}

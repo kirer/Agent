@@ -23,7 +23,7 @@ internal object Conversation {
             if (task.parentJobId != null || task.goal.startsWith("运行 flow-") || task.goal.startsWith("/")) continue
             val raw = task.resultSummary.orEmpty()
             val answer = Conclusion.parse(raw)?.let { c ->
-                c.text + c.facts.joinToString { " ${it.first} ${it.second}" }
+                c.text + c.sections.flatMap { it.rows }.joinToString { it.joinToString(" ") } + c.facts.joinToString { " ${it.first} ${it.second}" }
             } ?: raw
             if (secret.containsMatchIn(task.goal) || secret.containsMatchIn(answer)) continue
             turns.put(JSONObject().put("用户", PiiRedactor.redact(task.goal).text.take(160))

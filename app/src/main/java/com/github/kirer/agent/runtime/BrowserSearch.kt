@@ -26,6 +26,10 @@ object BrowserSearch {
         return "https://m.baidu.com/s?word=" + URLEncoder.encode(query, "UTF-8")
     }
 
+    fun browser(context: Context): String? =
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).resolveActivity(context.packageManager)
+            ?.packageName?.takeIf { it != "android" && it != context.packageName }
+
     fun available(context: Context) = Intent(Intent.ACTION_VIEW, Uri.parse("https://m.baidu.com"))
         .setPackage(pkg).resolveActivity(context.packageManager) != null
 
@@ -36,40 +40,84 @@ object BrowserSearch {
         return rows.take(20).joinToString("\n").take(1800)
     }
 
-    suspend fun search(context: Context, jobId: String, query: String): Outcome {
-        if (Build.VERSION.SDK_INT < 30 || !available(context)) return Outcome("小米浏览器不可用。", false)
+    suspend fun search(context: Context, jobId: String, query: String, web: Boolean): Outcome {
+        val target = if (web) query else url(query)
+        val browser = if (web) browser(context) else pkg
+        if (Build.VERSION.SDK_INT < 30 || browser == null || (web && !WebPage.accepts(target)))
+            return Outcome("未找到可用的默认浏览器或网址不可用。", false)
         val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
         try {
             val id = screen.start().getOrNull() ?: return Outcome("虚拟屏创建失败。", false)
-            if (screen.launchBaidu(query).isFailure) return Outcome("Shizuku 未能在虚拟屏启动小米浏览器。", false)
-            var error = "虚拟屏未找到小米浏览器窗口。"
-            repeat(28) {
+            if (screen.launchWeb(target, browser).isFailure) return Outcome("无法在虚拟屏打开浏览器。", false)
+            screen.ready()
+            var error = "未找到目标浏览器窗口。"
+            var generation = 0
+            var allowStatic = web
+            var pages = 0
+            var stable = 0
+            val collected = linkedSetOf<String>()
+            for (attempt in 0 until (if (web) 25 else 36)) {
                 delay(550)
-                val root = AgentAccessibilityService.displayRoot(id, pkg) ?: return@repeat
-                error = "浏览器已启动，未读到匹配的百度搜索结果。"
-                val rows = mutableListOf<String>()
-                var remaining = 600
-                fun visit(node: AccessibilityNodeInfo, level: Int, web: Boolean) {
-                    if (level > 32 || remaining-- <= 0 || node.isPassword || node.isEditable) return
-                    val page = web || node.className?.toString()?.endsWith("WebView") == true
-                    if (node.isVisibleToUser) {
-                        val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
-                        if (page && text.isNotBlank()) rows.add(text)
-                        if (!page && text.contains("隐私政策")) error = "请先手动完成小米浏览器首次设置。"
+                screen.control.begin()
+                try {
+                    if (screen.control.generation != generation) {
+                        generation = screen.control.generation
+                        collected.clear()
+                        pages = 0
+                        stable = 0
                     }
-                    for (i in 0 until node.childCount) {
-                        if (remaining <= 0) break
-                        node.getChild(i)?.let { visit(it, level + 1, page) }
+                    val root = AgentAccessibilityService.displayRoot(id, browser) ?: continue
+                    error = "浏览器已启动，未读到足够的正文。"
+                    val labels = mutableListOf<String>()
+                    var scroll: AccessibilityNodeInfo? = null
+                    var remaining = 900
+                    var sensitive = false
+                    fun visit(node: AccessibilityNodeInfo, level: Int, inside: Boolean) {
+                        if (level > 42 || remaining-- <= 0) return
+                        if (node.isPassword && node.isVisibleToUser) sensitive = true
+                        if (node.isPassword || node.isEditable) return
+                        val page = inside || node.className?.toString()?.endsWith("WebView") == true
+                        if (node.isVisibleToUser) {
+                            val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+                            if (text.contains("验证码") || text.contains("安全验证") || text.contains("隐私政策") ||
+                                text.contains("Access Denied", true) || text.contains("登录后")) allowStatic = false
+                            if (page && text.isNotBlank()) labels.add(text)
+                            if (page && node.isScrollable && scroll == null) scroll = node
+                            if (!page && text.contains("隐私政策")) error = "请先手动完成浏览器首次设置。"
+                        }
+                        for (i in 0 until node.childCount) {
+                            if (remaining <= 0) break
+                            node.getChild(i)?.let { visit(it, level + 1, page) }
+                        }
                     }
-                }
-                visit(root, 0, false)
-                if (rows.any { it.contains("安全验证") || it.contains("验证码") })
-                    return Outcome("百度要求安全验证，请手动处理。", false)
-                results(rows, query)?.let { return Outcome("$name · 页面摘录\n" + PiiRedactor.redact(it).text, true) }
+                    visit(root, 0, false)
+                    if (sensitive || labels.any { it.contains("安全验证") || it.contains("验证码") })
+                        return Outcome("网页含敏感表单或安全验证，已停止提取。", false)
+                    val current = WebPage.clean(labels)
+                    if (current.isEmpty()) continue
+                    if (collected.addAll(current)) stable = 0 else stable++
+                    if ((stable < 2 && attempt < 19) || attempt < 7) continue
+                    val rows = collected.toList()
+                    val body = if (web || generation > 0) WebPage.article(rows) else results(rows, query)
+                    if (body == null) continue
+                    if (pages < 3 && body.length < 2400 && scroll?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true) {
+                        pages++
+                        stable = 0
+                        continue
+                    }
+                    val source = if (generation > 0) "接管后当前网页" else if (web) target else name
+                    return Outcome("$source · 页面摘录\n" + PiiRedactor.redact(body).text, true)
+                } finally { screen.control.end() }
             }
-            return Outcome(error, false)
-        } finally {
-            screen.stop()
-        }
+            screen.control.begin()
+            try {
+                if (allowStatic && screen.control.generation == 0) {
+                    screen.stop()
+                    val article = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PublicArticle.load(target) }
+                    if (article != null) return Outcome("$target · HTML 正文\n" + PiiRedactor.redact(article).text, true)
+                }
+                return Outcome(error, false)
+            } finally { screen.control.end() }
+        } finally { screen.stop() }
     }
 }

@@ -114,7 +114,7 @@ class RuntimeManager(
             if (!repository.transition(jobId, setOf(TaskStatus.QUEUED, TaskStatus.PAUSED_BY_USER,
                     TaskStatus.CHECKPOINTED, TaskStatus.RECOVERING), TaskStatus.RUNNING, "正在处理…")) return@launch
             val result = try {
-                withTimeoutOrNull(180000) { assistant.execute(jobId, task.goal, approved) }
+                withTimeoutOrNull(900000) { assistant.execute(jobId, task.goal, approved) }
                     ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
             } catch (_: BudgetReached) {
                 repository.transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.PAUSED_BY_USER, "当日模型预算已用完，请调整预算或明天继续。")

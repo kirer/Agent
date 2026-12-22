@@ -57,6 +57,7 @@ ksp {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation("org.jsoup:jsoup:1.18.3")
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.work.runtime.ktx)
