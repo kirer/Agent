@@ -4,9 +4,10 @@ import android.app.Application
 import android.content.Context
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.data.local.AgentDatabase
+import com.github.kirer.agent.data.settings.AppSettings
 import com.github.kirer.agent.execution.AccessibilityDriver
-import com.github.kirer.agent.model.FakeModelGateway
 import com.github.kirer.agent.model.ModelGateway
+import com.github.kirer.agent.model.OpenAiCompatibleModelGateway
 import com.github.kirer.agent.notification.NotificationDriver
 import com.github.kirer.agent.policy.ApprovalManager
 import com.github.kirer.agent.runtime.RuntimeManager
@@ -16,7 +17,8 @@ import com.github.kirer.agent.skill.SkillStore
 class AppContainer(context: Context) {
     val database: AgentDatabase = AgentDatabase.getInstance(context)
     val repository: AgentRepository = AgentRepository(database)
-    val modelGateway: ModelGateway = FakeModelGateway()
+    val settings: AppSettings = AppSettings(context.applicationContext)
+    val modelGateway: ModelGateway = OpenAiCompatibleModelGateway(configProvider = { settings.modelConfig() })
     val resourceLockManager: ResourceLockManager = ResourceLockManager()
     val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway, resourceLockManager)
     val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)

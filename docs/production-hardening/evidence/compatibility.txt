@@ -1,0 +1,5 @@
+compatibility pass
+- minSdk changed 33 -> 24
+- coreLibraryDesugaring enabled (desugar_jdk_libs 2.1.5)
+- API guards: NotificationManagerCompat listener check, notification channel API26 guard, Notification.Builder fallback, FLAG_MUTABLE API31 guard, notification permission API33 guard
+- testDebugUnitTest + lintDebug + assembleDebug BUILD SUCCESSFUL after change

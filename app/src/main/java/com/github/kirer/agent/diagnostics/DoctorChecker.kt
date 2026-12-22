@@ -1,21 +1,18 @@
 package com.github.kirer.agent.diagnostics
 
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
+import androidx.core.app.NotificationManagerCompat
 import com.github.kirer.agent.probe.CapabilityProbeStore
-import com.github.kirer.agent.probe.ProbeNotificationListenerService
 
 data class DoctorReport(val lines: List<String>)
 
 object DoctorChecker {
     fun check(context: Context): DoctorReport {
         val accessibilityManager = context.getSystemService(AccessibilityManager::class.java)
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        val listenerComponent = ComponentName(context, ProbeNotificationListenerService::class.java)
-        val listenerEnabled = notificationManager?.isNotificationListenerAccessGranted(listenerComponent) == true
+        val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(context)
+            .contains(context.packageName)
         val shizukuInstalled = runCatching {
             context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
             true

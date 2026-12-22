@@ -1,14 +1,13 @@
 package com.github.kirer.agent.probe
 
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.media.ImageReader
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
+import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -94,10 +93,8 @@ object CapabilityProbeRunner {
         }
         results += clickResult
 
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        val listenerComponent = ComponentName(context, ProbeNotificationListenerService::class.java)
-        val listenerEnabled = notificationManager
-            ?.isNotificationListenerAccessGranted(listenerComponent) == true
+        val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(context)
+            .contains(context.packageName)
         val notificationSummary = ProbeNotificationListenerService.summarizeActiveNotifications()
         results += if (listenerEnabled && notificationSummary.listenerConnected) {
             CapabilityProbeResult(

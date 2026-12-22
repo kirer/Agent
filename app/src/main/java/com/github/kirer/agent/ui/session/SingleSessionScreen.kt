@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import com.github.kirer.agent.data.SessionPayloads
 import com.github.kirer.agent.data.local.SessionItemEntity
 import com.github.kirer.agent.data.local.SessionItemType
 import com.github.kirer.agent.domain.TaskStatus
+import com.github.kirer.agent.ui.settings.SettingsActivity
 
 @Composable
 fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
@@ -50,6 +52,7 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
     val busy by viewModel.isBusy.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
 
     LaunchedEffect(items.size) {
         if (items.isNotEmpty()) listState.animateScrollToItem(items.lastIndex)
@@ -62,21 +65,27 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .imePadding(),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Agent",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "单会话",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Agent",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "单会话",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = {
+                    context.startActivity(Intent(context, SettingsActivity::class.java))
+                }) { Text("设置") }
             }
             HorizontalDivider()
             LazyColumn(

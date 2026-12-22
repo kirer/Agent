@@ -14,72 +14,78 @@ import com.github.kirer.agent.model.TokenBudget
 import com.github.kirer.agent.scheduler.ResourceLockManager
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class RuntimeManager(
     private val repository: AgentRepository,
     private val gateway: ModelGateway,
     private val lockManager: ResourceLockManager = ResourceLockManager(),
 ) {
-    private val mutex = Mutex()
+    private val jobMutexes = ConcurrentHashMap<String, Mutex>()
+    private val runningJobs = ConcurrentHashMap<String, Job>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    suspend fun startNewTask(goal: String): String? = mutex.withLock {
+    suspend fun startNewTask(goal: String): String? {
         repository.deleteExpiredJobTraces(System.currentTimeMillis())
         val jobId = UUID.randomUUID().toString()
         val title = goal.replace('\n', ' ').trim().take(24).ifBlank { "新任务" }
         repository.createTask(jobId, title, goal, TaskBudget())
-        runStepWithLock(jobId)
-        jobId
+        launchStep(jobId)
+        return jobId
     }
 
-    suspend fun continueTask(jobId: String): Boolean = mutex.withLock {
-        val task = repository.getTask(jobId) ?: return@withLock false
+    suspend fun continueTask(jobId: String): Boolean {
+        val task = repository.getTask(jobId) ?: return false
         if (task.status != TaskStatus.CHECKPOINTED && task.status != TaskStatus.RECOVERING) {
-            return@withLock false
+            return false
         }
-        runStepWithLock(jobId)
-        true
+        launchStep(jobId)
+        return true
     }
 
-    suspend fun cancelActiveTask(): Boolean = mutex.withLock {
-        val active = repository.getActiveTask() ?: return@withLock false
-        val cancelled = repository.cancelTask(active.jobId)
-        if (cancelled) {
-            repository.appendAssistantMessage("已取消任务：${active.title}")
-        }
-        cancelled
+    suspend fun cancelActiveTask(): Boolean {
+        val active = repository.getActiveTasks().firstOrNull() ?: return false
+        return cancelTask(active.jobId)
     }
 
-    suspend fun cancelTask(jobId: String): Boolean = mutex.withLock {
-        val task = repository.getTask(jobId) ?: return@withLock false
-        if (task.status.isTerminal) return@withLock false
+    suspend fun cancelTask(jobId: String): Boolean {
+        val task = repository.getTask(jobId) ?: return false
+        if (task.status.isTerminal) return false
         val cancelled = repository.cancelTask(jobId)
-        if (cancelled) repository.appendAssistantMessage("已取消任务：${task.title}")
-        cancelled
+        if (cancelled) {
+            runningJobs.remove(jobId)?.cancel()
+            repository.appendAssistantMessage("已取消任务：${task.title}")
+        }
+        return cancelled
     }
 
-    suspend fun recoverInterruptedTasks() = mutex.withLock {
+    suspend fun recoverInterruptedTasks() {
         repository.getRunningTasks().forEach { task ->
             repository.updateTaskStatus(task.jobId, TaskStatus.RECOVERING)
             repository.appendEvent(task.jobId, "TASK_RECOVERING")
-            runStepWithLock(task.jobId)
+            launchStep(task.jobId)
         }
     }
 
-    private suspend fun runStepWithLock(jobId: String) {
-        if (!lockManager.tryAcquire(jobId, ResourceLockManager.GUI_FOREGROUND)) {
-            val task = repository.getTask(jobId) ?: return
-            repository.updateTaskStatus(jobId, TaskStatus.WAITING_RESOURCE, "等待 GUI_FOREGROUND")
-            repository.appendEvent(jobId, "WAITING_RESOURCE")
-            repository.upsertTaskCard(jobId, task.title, TaskStatus.WAITING_RESOURCE, "等待 GUI_FOREGROUND", false)
-            return
+    @Synchronized
+    private fun launchStep(jobId: String) {
+        if (runningJobs[jobId]?.isActive == true) return
+        val job = scope.launch {
+            try {
+                jobMutexes.computeIfAbsent(jobId) { Mutex() }.withLock { runStep(jobId) }
+            } finally {
+                runningJobs.remove(jobId)
+            }
         }
-        try {
-            runStep(jobId)
-        } finally {
-            lockManager.release(jobId, ResourceLockManager.GUI_FOREGROUND)
-        }
+        runningJobs[jobId] = job
     }
 
     private suspend fun runStep(jobId: String) {
@@ -103,7 +109,7 @@ class RuntimeManager(
         val request = ModelRequest(
             jobId = jobId,
             tier = ModelTier.PLANNER,
-            systemPrompt = "你是 Agent 的 M2 单任务运行时。只返回 JSON 动作，不执行外部副作用。",
+            systemPrompt = "你是 Agent 的运行时。只返回 JSON 对象，不要 markdown 代码块。动作只能是 CHECKPOINT 或 COMPLETE，格式：{\"action\":\"CHECKPOINT|COMPLETE\",\"summary\":\"一句话\"}。不执行外部副作用。",
             trustedUserContext = redaction.text,
             untrustedObservations = emptyList(),
             toolSchemas = emptyList(),
@@ -121,6 +127,7 @@ class RuntimeManager(
         val result = runCatching { gateway.complete(request) }
         val latencyMs = System.currentTimeMillis() - startedAt
         val response = result.getOrElse { error ->
+            if (error is CancellationException) throw error
             repository.updateTaskStatus(jobId, TaskStatus.FAILED, "模型调用失败")
             repository.appendEvent(jobId, "MODEL_CALL_FAILED", JSONObject().put("error", error.message ?: "unknown").toString())
             repository.upsertTaskCard(jobId, task.title, TaskStatus.FAILED, "模型调用失败", false)

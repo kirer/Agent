@@ -2,6 +2,8 @@
 
 更新时间：2026-12-22
 
+生产化完善进行中：设置页、真实模型与视觉、模拟短信 RemoteInput、minSdk 24 兼容性、并行执行和真实 App 冒烟已完成；剩余安全与平台项见 docs/production-hardening/ACCEPTANCE.md。
+
 M6 已完成，M0 到 M6 全部阶段交付完成。
 
 M6 实现提交：`381db62`。

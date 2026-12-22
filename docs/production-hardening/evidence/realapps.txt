@@ -1,0 +1,4 @@
+Real app smoke tests (read-only)
+- com.phoenix.read (红果短剧): topResumedActivity com.phoenix.read/com.dragon.read.pages.main.MainFragmentActivity; uiautomator nodes=192 textNodes=28; visible example texts are short-drama feed content. Screenshot was sent to auto/hy4flash-free vision; response described short-drama home but named 番茄短剧 (app name misidentified) -> domain page recognized, app name not reliable.
+- com.taobao.taobao: topResumedActivity com.taobao.taobao/com.taobao.search.uniform.SearchActivity; uiautomator nodes=196 textNodes=8; visible search page content.
+- Only launched and read; no purchase, login, payment, message sending or account change.

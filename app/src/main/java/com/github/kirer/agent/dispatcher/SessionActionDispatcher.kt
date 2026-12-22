@@ -70,6 +70,19 @@ class SessionActionDispatcher(
             handleM4Probe()
             return
         }
+        if (BuildConfig.DEBUG && text.startsWith("/parallel ", ignoreCase = true)) {
+            val goals = text.removePrefix("/parallel").trim()
+                .split(Regex("\\s*--\\s*|\\||,"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            if (goals.size >= 2) {
+                goals.forEach { runtimeManager.startNewTask(it) }
+                repository.appendAssistantMessage("已提交 ${goals.size} 个并行任务")
+            } else {
+                repository.appendAssistantMessage("用法：/parallel 目标1 | 目标2")
+            }
+            return
+        }
         if (text.equals("取消", ignoreCase = true) || text.equals("cancel", ignoreCase = true)) {
             handleCancelIntent()
             return

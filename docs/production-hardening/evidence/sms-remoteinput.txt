@@ -1,0 +1,5 @@
+M6->production pass SMS RemoteInput mock
+- notification title: 模拟短信 · 验证码 123456
+- text: 仅本地测试，不会真实发送
+- no SMS permission declared; no SMS send
+- adb run-as cat files/m6-sms-reply-received.txt => sms-remote-test

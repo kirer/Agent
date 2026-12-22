@@ -40,6 +40,7 @@ data class ModelRequest(
     val piiPolicy: PiiRedactionPolicy,
     val step: Int = 0,
     val checkpointSummary: String? = null,
+    val imageDataUrls: List<String> = emptyList(),
 )
 
 data class ModelResponse(

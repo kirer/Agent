@@ -1,0 +1,104 @@
+package com.github.kirer.agent.model
+
+import com.github.kirer.agent.data.settings.AppSettings
+import com.github.kirer.agent.data.settings.ModelProviderConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+class OpenAiCompatibleModelGateway(
+    private val configProvider: () -> ModelProviderConfig,
+    private val fallback: ModelGateway = FakeModelGateway(),
+) : ModelGateway {
+    override suspend fun complete(request: ModelRequest): ModelResponse {
+        val config = configProvider()
+        if (!config.useRealProvider) return fallback.complete(request)
+        return withContext(Dispatchers.IO) {
+            requestCompletion(config, request)
+        }
+    }
+
+    private fun requestCompletion(config: ModelProviderConfig, request: ModelRequest): ModelResponse {
+        if (config.baseUrl.isBlank()) throw IOException("模型地址为空")
+        if (config.apiKey.isBlank()) throw IOException("模型 API 密钥为空")
+        if (request.imageDataUrls.isNotEmpty() && !config.visionEnabled) {
+            throw IOException("当前模型未启用视觉输入")
+        }
+        val messages = JSONArray()
+        messages.put(JSONObject().put("role", "system").put("content", request.systemPrompt))
+        val userText = buildString {
+            append(request.trustedUserContext)
+            if (request.untrustedObservations.isNotEmpty()) {
+                append("\n\n[UNTRUSTED_OBSERVATIONS]\n")
+                request.untrustedObservations.forEach {
+                    append("- source=").append(it.source).append(" package=").append(it.packageName ?: "").append("\n")
+                    append(it.content).append("\n")
+                }
+            }
+        }
+        val content: Any = if (request.imageDataUrls.isEmpty()) {
+            userText
+        } else {
+            JSONArray().apply {
+                put(JSONObject().put("type", "text").put("text", userText))
+                request.imageDataUrls.forEach { url ->
+                    put(
+                        JSONObject()
+                            .put("type", "image_url")
+                            .put("image_url", JSONObject().put("url", url)),
+                    )
+                }
+            }
+        }
+        messages.put(JSONObject().put("role", "user").put("content", content))
+        val body = JSONObject()
+            .put("model", config.model)
+            .put("messages", messages)
+            .put("stream", false)
+        val endpoint = config.baseUrl.trimEnd('/') + "/chat/completions"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 120_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+            setRequestProperty("Content-Type", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IOException("模型请求失败 HTTP $code: ${raw.take(240)}")
+            }
+            val json = JSONObject(raw)
+            val message = json.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+            val content = message.optString("content")
+            if (content.isBlank()) throw IOException("模型返回空内容")
+            val usage = json.optJSONObject("usage")
+            return ModelResponse(
+                content = stripCodeFence(content),
+                inputTokens = usage?.optInt("prompt_tokens", 0) ?: 0,
+                outputTokens = usage?.optInt("completion_tokens", 0) ?: 0,
+                modelId = json.optString("model", config.model),
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun stripCodeFence(content: String): String {
+        val trimmed = content.trim()
+        if (!trimmed.startsWith("```")) return trimmed
+        val firstNewline = trimmed.indexOf('\n')
+        if (firstNewline < 0) return trimmed
+        val end = trimmed.lastIndexOf("```")
+        if (end <= firstNewline) return trimmed
+        return trimmed.substring(firstNewline + 1, end).trim()
+    }
+}

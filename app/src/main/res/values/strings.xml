@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Agent</string>
+    <string name="settings_title">设置</string>
 </resources>
