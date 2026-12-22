@@ -22,6 +22,7 @@ class VirtualDisplaySession(
     private val context: Context,
     private val width: Int = 1080,
     private val height: Int = 2400,
+    private val captureFrames: Boolean = true,
 ) {
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
@@ -33,10 +34,11 @@ class VirtualDisplaySession(
         val manager = context.getSystemService(DisplayManager::class.java)
             ?: error("DisplayManager unavailable")
         val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+        reader = imageReader
         imageReader.setOnImageAvailableListener({ ir ->
             runCatching {
                 val image = ir.acquireLatestImage() ?: return@runCatching
-                image.use { lastFrame.set(imageToBitmap(it)) }
+                image.use { if (captureFrames) lastFrame.set(imageToBitmap(it)) }
             }
         }, Handler(Looper.getMainLooper()))
         val density = context.resources.displayMetrics.densityDpi
@@ -48,7 +50,6 @@ class VirtualDisplaySession(
             imageReader.surface,
             0,
         ) ?: error("createVirtualDisplay returned null")
-        reader = imageReader
         display = virtualDisplay
         virtualDisplay.display.displayId
     }

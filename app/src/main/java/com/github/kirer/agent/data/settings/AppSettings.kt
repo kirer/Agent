@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.github.kirer.agent.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -50,9 +49,9 @@ class AppSettings(context: Context) {
         val storedKey = prefs.getString(KEY_API_KEY, null)
         return ModelProviderConfig(
             baseUrl = prefs.getString(KEY_BASE_URL, null) ?: DEFAULT_BASE_URL,
-            apiKey = if (storedKey == null) BuildConfig.DEFAULT_MODEL_API_KEY else SecretCipher.decrypt(storedKey),
+            apiKey = if (storedKey == null) "" else SecretCipher.decrypt(storedKey),
             model = prefs.getString(KEY_MODEL, null) ?: DEFAULT_MODEL,
-            visionEnabled = prefs.getBoolean(KEY_VISION, true),
+            visionEnabled = prefs.getBoolean(KEY_VISION, false),
             useRealProvider = prefs.getBoolean(KEY_USE_REAL, true),
         )
     }
@@ -107,7 +106,7 @@ class AppSettings(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://127.0.0.1:3425/v1"
+        const val DEFAULT_BASE_URL = "http://192.168.1.71:3425/v1"
         const val DEFAULT_MODEL = "auto/hy4flash-free"
         private const val PREFS_NAME = "agent_settings"
         private const val KEY_THEME = "theme_mode"

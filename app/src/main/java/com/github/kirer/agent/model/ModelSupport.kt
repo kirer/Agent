@@ -15,7 +15,7 @@ object PiiRedactor {
         Regex("""\b\d{17}[\dXx]\b""") to "<ID_REDACTED>",
         Regex("""\b\d{16,19}\b""") to "<BANK_CARD_REDACTED>",
         Regex("""(?i)Bearer\s+[A-Za-z0-9._\-]+""") to "Bearer <TOKEN_REDACTED>",
-        Regex("""\bsk-[A-Za-z0-9]{8,}\b""") to "<TOKEN_REDACTED>",
+        Regex("""\bsk-[A-Za-z0-9_-]{8,}\b""") to "<TOKEN_REDACTED>",
     )
 
     fun redact(input: String): RedactionResult {

@@ -58,6 +58,7 @@ class OpenAiCompatibleModelGateway(
         val body = JSONObject()
             .put("model", config.model)
             .put("messages", messages)
+            .put("max_tokens", request.budget.maxOutputTokens)
             .put("stream", false)
         val endpoint = config.baseUrl.trimEnd('/') + "/chat/completions"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -74,7 +75,7 @@ class OpenAiCompatibleModelGateway(
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                throw IOException("模型请求失败 HTTP $code: ${raw.take(240)}")
+                throw IOException("模型请求失败 HTTP $code")
             }
             val json = JSONObject(raw)
             val message = json.getJSONArray("choices").getJSONObject(0).getJSONObject("message")

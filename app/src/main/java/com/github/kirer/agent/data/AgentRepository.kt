@@ -43,7 +43,7 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun ensureInitialized() {
         if (sessionDao.count(AppIdentity.MAIN_SESSION_ID) == 0) {
-            appendAssistantMessage("你好，我是 Agent。输入任务开始，或输入 /tasks、/doctor 查看状态。")
+            appendAssistantMessage("今天想让我帮你做什么？\n试试「帮我查咖啡机价格」或「记住我喜欢浅烘咖啡」。")
         }
     }
 
@@ -129,6 +129,16 @@ class AgentRepository(private val database: AgentDatabase) {
         }
     }
 
+    suspend fun transition(jobId: String, from: Set<TaskStatus>, status: TaskStatus, summary: String): Boolean =
+        database.withTransaction {
+            val task = taskDao.getTask(jobId) ?: return@withTransaction false
+            if (task.status.isTerminal || task.status !in from) return@withTransaction false
+            taskDao.updateTask(task.copy(status = status, resultSummary = summary, updatedAt = System.currentTimeMillis()))
+            upsertTaskCardInternal(jobId, task.title, status, summary, status == TaskStatus.PAUSED_BY_USER)
+            insertEventInternal(jobId, "TASK_" + status.name)
+            true
+        }
+
     suspend fun updateTaskStatus(
         jobId: String,
         status: TaskStatus,
@@ -177,6 +187,8 @@ class AgentRepository(private val database: AgentDatabase) {
     suspend fun getActiveTasks(): List<TaskEntity> = taskDao.getActiveTasks()
 
     suspend fun getRunningTasks(): List<TaskEntity> = taskDao.getRunningTasks()
+
+    suspend fun productResults(): Int = taskDao.productResults()
 
     suspend fun getEvents(jobId: String): List<TaskEventEntity> = taskDao.getEvents(jobId)
 

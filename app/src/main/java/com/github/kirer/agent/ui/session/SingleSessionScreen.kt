@@ -1,6 +1,9 @@
 package com.github.kirer.agent.ui.session
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +65,10 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = .12f),
+                    Color.Transparent, MaterialTheme.colorScheme.secondary.copy(alpha = .06f),
+                )))
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .imePadding(),
         ) {
@@ -78,7 +85,7 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "单会话",
+                        text = "个人助理",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -109,7 +116,11 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                     )
                 }
             }
-            HorizontalDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(horizontal = 12.dp)) {
+                listOf("任务" to "/tasks", "记忆" to "/memory", "技能" to "/skills", "体检" to "/doctor").forEach { (label, command) ->
+                    TextButton(onClick = { viewModel.submit(command) }, enabled = !busy) { Text(label) }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,9 +131,10 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("输入任务或 /doctor") },
+                    placeholder = { Text("输入指令…") },
                     enabled = !busy,
-                    maxLines = 3,
+                    shape = RoundedCornerShape(26.dp),
+                    maxLines = 4,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
@@ -176,7 +188,7 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
         horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(22.dp),
             color = if (fromUser) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
@@ -197,8 +209,9 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
 private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
     val payload = SessionPayloads.parseTaskCard(item.payloadJson) ?: return
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .72f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -208,13 +221,22 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("任务", style = MaterialTheme.typography.labelSmall)
                 Text(
-                    text = payload.status.name,
+                    text = when (payload.status) {
+                        TaskStatus.SUCCEEDED -> "已完成"
+                        TaskStatus.FAILED -> "未完成"
+                        TaskStatus.RUNNING -> "处理中"
+                        TaskStatus.QUEUED -> "排队中"
+                        TaskStatus.CANCELLED -> "已取消"
+                        TaskStatus.PAUSED_BY_USER -> "已暂停"
+                        TaskStatus.NEEDS_RECONCILIATION -> "待核对"
+                        else -> "等待继续"
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = taskStatusColor(payload.status),
                 )
             }
-            Text(payload.title, style = MaterialTheme.typography.titleMedium)
+            if (payload.status != TaskStatus.SUCCEEDED) Text(payload.title, style = MaterialTheme.typography.titleMedium)
             if (payload.summary.isNotBlank()) {
                 Text(payload.summary, style = MaterialTheme.typography.bodyMedium)
             }
@@ -240,8 +262,9 @@ private fun ControlCard(
     val context = LocalContext.current
     val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .72f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

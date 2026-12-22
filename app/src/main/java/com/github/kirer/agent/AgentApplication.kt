@@ -30,8 +30,8 @@ class AppContainer(context: Context) {
     val resourceLockManager: ResourceLockManager = ResourceLockManager()
     val runtimeManager: RuntimeManager = RuntimeManager(
         repository,
-        modelGateway,
         resourceLockManager,
+        assistant = OrchestratorAgent(context.applicationContext, repository, settings, modelGateway),
         foregroundChange = { active ->
             if (active) AgentForegroundService.start(context.applicationContext)
             else AgentForegroundService.stop(context.applicationContext)
@@ -41,7 +41,6 @@ class AppContainer(context: Context) {
     val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
     val accessibilityDriver: AccessibilityDriver = AccessibilityDriver()
     val skillStore: SkillStore = SkillStore(repository)
-    val orchestratorAgent: OrchestratorAgent = OrchestratorAgent(context.applicationContext, repository)
 }
 
 class AgentApplication : Application() {

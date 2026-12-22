@@ -69,14 +69,7 @@ import com.github.kirer.agent.model.OpenAiCompatibleModelGateway
 import com.github.kirer.agent.model.PiiRedactionPolicy
 import com.github.kirer.agent.model.TokenBudget
 import com.github.kirer.agent.probe.ProbeNotifications
-import com.github.kirer.agent.execution.VirtualDisplayProbe
 import com.github.kirer.agent.execution.ShizukuBridge
-import com.github.kirer.agent.runtime.TaobaoPriceSubagent
-import com.github.kirer.agent.skill.SkillDemo
-import com.github.kirer.agent.skill.SkillDefinition
-import com.github.kirer.agent.skill.SkillLifecycleState
-import com.github.kirer.agent.skill.SkillRunner
-import com.github.kirer.agent.skill.SkillValidator
 import com.github.kirer.agent.ui.theme.AgentTheme
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -111,16 +104,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var useRealProvider by remember { mutableStateOf(model.useRealProvider) }
     var providerStatus by remember { mutableStateOf("") }
     var smsStatus by remember { mutableStateOf("") }
-    var vprobeStatus by remember { mutableStateOf("") }
     var mcpServers by remember { mutableStateOf(settings.mcpServers()) }
     var mcpName by remember { mutableStateOf("") }
     var mcpUrl by remember { mutableStateOf("") }
-    var skills by remember { mutableStateOf<List<SkillDefinition>>(emptyList()) }
-
-    LaunchedEffect(Unit) {
-        skills = container.skillStore.list()
-    }
-
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -142,17 +128,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("VirtualDisplay 探针")
             Text("Shizuku: ping=${ShizukuBridge.ping()} permission=${ShizukuBridge.hasPermission()}")
             OutlinedButton(onClick = { ShizukuBridge.requestPermission(1001) }) { Text("请求 Shizuku 权限") }
-            OutlinedButton(onClick = {
-                scope.launch { vprobeStatus = VirtualDisplayProbe.run(context).joinToString(" | ") }
-            }) { Text("运行 VirtualDisplay 探针") }
-            OutlinedButton(onClick = {
-                vprobeStatus = VirtualDisplayProbe.captureCurrent(context).joinToString(" | ")
-            }) { Text("截取当前虚拟屏") }
-            OutlinedButton(onClick = {
-                scope.launch { vprobeStatus = TaobaoPriceSubagent.run(context) }
-            }) { Text("运行淘宝搜索子任务") }
-            if (vprobeStatus.isNotBlank()) Text(vprobeStatus, style = MaterialTheme.typography.bodySmall)
-
             SectionTitle("权限")
             PermissionSection(context)
             SectionTitle("短信 RemoteInput 验证（不会真实发送）")
@@ -228,6 +203,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             HorizontalDivider()
 
             SectionTitle("MCP 配置")
+            Text("仅添加可信的 HTTPS 服务。查价时会向启用的服务发送商品名，支持只读 search_products 和 product_search。", style = MaterialTheme.typography.bodySmall)
             if (mcpServers.isEmpty()) {
                 Text("暂无 MCP 服务器", style = MaterialTheme.typography.bodySmall)
             }
@@ -260,35 +236,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
             }) { Text("添加 MCP 服务器") }
             HorizontalDivider()
 
-            SectionTitle("Skills 管理")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    val base = SkillDemo.messageReply()
-                    val validation = SkillValidator.validate(base)
-                    if (validation.valid && SkillRunner.runDryRun(base, mapOf("message" to "hello m6")).passed) {
-                        val waiting = base.copy(lifecycleState = SkillLifecycleState.USER_APPROVAL, dryRunPassed = true)
-                        scope.launch { container.skillStore.save(waiting); skills = container.skillStore.list() }
-                    }
-                }) { Text("创建演示 Skill") }
-                OutlinedButton(onClick = { scope.launch { skills = container.skillStore.list() } }) { Text("刷新") }
-            }
-            skills.forEach { skill ->
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${skill.skillId} v${skill.version} · ${skill.lifecycleState} · dryRun=${skill.dryRunPassed}",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (skill.lifecycleState == SkillLifecycleState.USER_APPROVAL) {
-                        TextButton(onClick = {
-                            scope.launch { container.skillStore.approve(skill.skillId, skill.version); skills = container.skillStore.list() }
-                        }) { Text("批准") }
-                        TextButton(onClick = {
-                            scope.launch { container.skillStore.reject(skill.skillId, skill.version); skills = container.skillStore.list() }
-                        }) { Text("拒绝") }
-                    }
-                }
-            }
         }
     }
 }

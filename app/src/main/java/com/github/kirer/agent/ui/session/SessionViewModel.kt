@@ -23,7 +23,6 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         container.approvalManager,
         container.accessibilityDriver,
         container.skillStore,
-        container.orchestratorAgent,
     )
 
     val items: StateFlow<List<SessionItemEntity>> = container.repository.observeSessionItems()

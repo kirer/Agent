@@ -9,19 +9,25 @@ import androidx.compose.ui.graphics.Color
 import com.github.kirer.agent.data.settings.ThemeMode
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF006A67),
+    primary = Color(0xFF31558C),
     onPrimary = Color.White,
-    secondary = Color(0xFF4A6360),
-    background = Color(0xFFF7FAF9),
-    surface = Color(0xFFF7FAF9),
+    secondary = Color(0xFF536680),
+    background = Color(0xFFEFF3FA),
+    surface = Color(0xFFEFF3FA),
+    surfaceVariant = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD6E6FF),
+    onSurface = Color(0xFF1D304E),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF4FD8D2),
-    onPrimary = Color(0xFF003735),
-    secondary = Color(0xFFB1CCC8),
-    background = Color(0xFF0F1413),
-    surface = Color(0xFF0F1413),
+    primary = Color(0xFFB6D0FF),
+    onPrimary = Color(0xFF142A48),
+    secondary = Color(0xFFA7B9D2),
+    background = Color(0xFF090B10),
+    surface = Color(0xFF090B10),
+    surfaceVariant = Color(0xFF1B2230),
+    primaryContainer = Color(0xFF223755),
+    onSurface = Color(0xFFF2F6FF),
 )
 
 @Composable

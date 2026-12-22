@@ -64,6 +64,9 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEvent(event: TaskEventEntity)
 
+    @Query("SELECT COUNT(DISTINCT job_id) FROM task_events WHERE event_type = 'PRODUCT_RESULT'")
+    suspend fun productResults(): Int
+
     @Query("SELECT * FROM task_events WHERE job_id = :jobId ORDER BY sequence ASC")
     suspend fun getEvents(jobId: String): List<TaskEventEntity>
 

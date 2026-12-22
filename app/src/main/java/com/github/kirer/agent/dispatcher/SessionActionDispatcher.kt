@@ -51,7 +51,6 @@ class SessionActionDispatcher(
     private val approvalManager: ApprovalManager,
     private val accessibilityDriver: AccessibilityDriver,
     private val skillStore: SkillStore,
-    private val orchestratorAgent: OrchestratorAgent,
 ) {
     private val replyPattern = Regex("^/reply\\s+(\\d+)\\s+(.+)$", RegexOption.IGNORE_CASE)
 
@@ -71,8 +70,23 @@ class SessionActionDispatcher(
     private suspend fun handleText(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
-        repository.appendUserMessage(text)
-        if (!text.startsWith("/") && orchestratorAgent.dispatch(text)) return
+        val memoryInput = text.startsWith("记住") || text.startsWith("/memory add ")
+        repository.appendUserMessage(if (memoryInput) "保存一条记忆" else text)
+        if (text.startsWith("回忆 ") && text.trim().length > 2) {
+            val keyword = text.drop(3).trim()
+            val matches = repository.getMemories().map { MemoryCrypto.decrypt(it.content) }
+                .filter { keyword in it }.take(5)
+            repository.appendControlCard("MEMORY", "相关记忆", matches.ifEmpty { listOf("没有找到相关内容。") })
+            return
+        }
+        if (text.startsWith("记住") && text.length > 2) {
+            handleMemoryCommand("/memory add " + text.drop(2).trimStart(' ', '：', '，'))
+            return
+        }
+        if (text in listOf("我的记忆", "你记住了什么", "你记住了什么？")) {
+            handleMemoryCommand("/memory")
+            return
+        }
         if (BuildConfig.DEBUG && text.equals("/m4probe", ignoreCase = true)) {
             handleM4Probe()
             return
@@ -291,7 +305,7 @@ class SessionActionDispatcher(
 
     private suspend fun handleContinueIntent() {
         val resumable = repository.getActiveTasks()
-            .filter { it.status == TaskStatus.CHECKPOINTED || it.status == TaskStatus.RECOVERING }
+            .filter { it.status == TaskStatus.PAUSED_BY_USER || it.status == TaskStatus.CHECKPOINTED || it.status == TaskStatus.RECOVERING }
         when {
             resumable.isEmpty() -> repository.appendAssistantMessage("当前没有可继续的任务。")
             resumable.size == 1 -> runtimeManager.continueTask(resumable.first().jobId)
@@ -357,7 +371,7 @@ class SessionActionDispatcher(
                             updatedAt = now,
                         ),
                     )
-                    repository.appendControlCard("MEMORY", "记忆", listOf("已保存记忆：$content"))
+                    repository.appendControlCard("MEMORY", "记忆", listOf("已加密保存，可输入「回忆 关键词」查找。"))
                 }
             }
 
