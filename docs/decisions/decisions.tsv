@@ -41,3 +41,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T10:12:00Z	M5	ResourceLockManager 和 DependencyScheduler 纯逻辑和单测	等待态放锁和依赖唤醒需要可测试契约	docs/phases/M5-concurrency-memory/ACCEPTANCE.md	verified
 2026-12-22T10:15:00Z	M5	ContextAssembler 主会话不含 job_traces，runtime 只看本任务	满足轨迹隔离	docs/phases/M5-concurrency-memory/ACCEPTANCE.md	verified
 2026-12-22T10:18:00Z	M5	/memory add note1 保存后 /memory 可见，/memory forget 4 删除	记忆管理卡可用	docs/phases/M5-concurrency-memory/evidence/db-memory.txt	verified
+2026-12-22T10:20:00Z	M5	M5 验收通过，进入 M6 前交接	选择卡、资源锁、轨迹隔离和记忆均有证据	docs/phases/M5-concurrency-memory/ACCEPTANCE.md	verified

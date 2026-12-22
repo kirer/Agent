@@ -5,7 +5,7 @@
 - 阶段：M5 完成。
 - 分支：`main`。
 - 下一阶段：M6 参数化 Skill 与诊断生态。
-- 最近实现提交：待 M5 首次提交后填写。
+- 最近实现提交：`7df4db3`，`feat: add M5 concurrency, context isolation and memory`。
 
 ## 已完成并验证
 
