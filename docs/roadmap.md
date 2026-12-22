@@ -176,3 +176,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 
 ## M16 浏览器
 [需求](phases/M16-browser/REQUIREMENTS.md)
+
+## M17 自动执行与过程卡
+
+见 [设计](phases/M17-progress/DESIGN.md)。

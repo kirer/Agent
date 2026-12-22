@@ -59,3 +59,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 
 ## M16 浏览器
 [验收](phases/M16-browser/ACCEPTANCE.md)
+
+## M17 自动执行与过程卡
+
+见 [实现](phases/M17-progress/IMPLEMENTATION.md) 与 [验收](phases/M17-progress/ACCEPTANCE.md)。
