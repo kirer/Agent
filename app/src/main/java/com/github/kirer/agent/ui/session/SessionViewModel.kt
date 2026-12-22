@@ -19,6 +19,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         application,
         container.repository,
         container.runtimeManager,
+        container.notificationDriver,
+        container.approvalManager,
     )
 
     val items: StateFlow<List<SessionItemEntity>> = container.repository.observeSessionItems()
@@ -36,21 +38,30 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun submit(text: String) {
         if (text.isBlank()) return
-        viewModelScope.launch {
-            busyState.value = true
-            try {
-                dispatcher.dispatch(SessionAction.SubmitText(text))
-            } finally {
-                busyState.value = false
-            }
-        }
+        runAction(SessionAction.SubmitText(text))
     }
 
     fun continueTask(jobId: String) {
+        runAction(SessionAction.ContinueTask(jobId))
+    }
+
+    fun approve(approvalId: String) {
+        runAction(SessionAction.ApproveAction(approvalId))
+    }
+
+    fun reject(approvalId: String) {
+        runAction(SessionAction.RejectAction(approvalId))
+    }
+
+    fun resolveReconciliation(actionId: String, sent: Boolean) {
+        runAction(SessionAction.ResolveReconciliation(actionId, sent))
+    }
+
+    private fun runAction(action: SessionAction) {
         viewModelScope.launch {
             busyState.value = true
             try {
-                dispatcher.dispatch(SessionAction.ContinueTask(jobId))
+                dispatcher.dispatch(action)
             } finally {
                 busyState.value = false
             }

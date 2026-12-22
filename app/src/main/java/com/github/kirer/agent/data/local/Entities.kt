@@ -6,6 +6,9 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.github.kirer.agent.domain.TaskStatus
 import com.github.kirer.agent.model.ModelTier
+import com.github.kirer.agent.policy.DispatchState
+import com.github.kirer.agent.policy.ReconcileStatus
+import com.github.kirer.agent.policy.RiskLevel
 
 enum class SessionItemType {
     USER_MESSAGE,
@@ -126,6 +129,51 @@ data class PendingApprovalEntity(
     val expiresAt: Long,
     @ColumnInfo(name = "consumed_at")
     val consumedAt: Long? = null,
+)
+
+@Entity(
+    tableName = "action_executions",
+    indices = [
+        Index(value = ["job_id"]),
+        Index(value = ["approval_id"]),
+    ],
+)
+data class ActionExecutionEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "action_id")
+    val actionId: String,
+    @ColumnInfo(name = "job_id")
+    val jobId: String,
+    @ColumnInfo(name = "idempotency_key")
+    val idempotencyKey: String,
+    @ColumnInfo(name = "risk_level")
+    val riskLevel: RiskLevel,
+    @ColumnInfo(name = "action_type")
+    val actionType: String,
+    @ColumnInfo(name = "dispatch_state")
+    val dispatchState: DispatchState,
+    @ColumnInfo(name = "package_name")
+    val packageName: String?,
+    @ColumnInfo(name = "notification_key")
+    val notificationKey: String?,
+    @ColumnInfo(name = "action_index")
+    val actionIndex: Int?,
+    @ColumnInfo(name = "canonical_fields_json")
+    val canonicalFieldsJson: String,
+    @ColumnInfo(name = "attachment_hashes_json")
+    val attachmentHashesJson: String = "[]",
+    @ColumnInfo(name = "approval_id")
+    val approvalId: String?,
+    @ColumnInfo(name = "precheck_fingerprint")
+    val precheckFingerprint: String?,
+    @ColumnInfo(name = "reconcile_status")
+    val reconcileStatus: ReconcileStatus,
+    @ColumnInfo(name = "result_detail")
+    val resultDetail: String?,
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long,
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long,
 )
 
 @Entity(

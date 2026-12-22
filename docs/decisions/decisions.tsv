@@ -24,3 +24,9 @@ ts	phase	decision	why	evidence	result
 2026-12-22T09:18:00Z	M2	假网关完成 CHECKPOINT 到 SUCCEEDED 的闭环，非法 action 被策略拒绝	验证模型边界和检查点恢复	docs/phases/M2-single-session-mvp/evidence/db-complete.txt	verified
 2026-12-22T09:20:00Z	M2	用持久化任务重启验证检查点和 RUNNING 恢复	重启后 CHECKPOINTED 保留，seed RUNNING 后出现 TASK_RECOVERING 并完成	docs/phases/M2-single-session-mvp/evidence/db-recovery.txt	verified
 2026-12-22T09:24:00Z	M2	M2 验收通过，进入 M3 前交接	单会话、Room、检查点、假网关、斜杠指令和恢复路径均有证据	docs/phases/M2-single-session-mvp/ACCEPTANCE.md	verified
+2026-12-22T09:30:00Z	M3	数据库版本 2 增加 action_executions，保留 M2 数据	审批和派发状态需要持久化	docs/phases/M3-notification-approval/evidence/db-migration.txt	verified
+2026-12-22T09:35:00Z	M3	通知回复固定要求 EXTERNAL_LOW 人工审批，批准来源只接受 UI_CARD	模型或文本不能成为审批来源	docs/decisions/ADR-0009-notification-approval-boundaries.md	accepted
+2026-12-22T09:38:00Z	M3	规范化哈希覆盖回复文本、目标指纹、附件和策略版本	任一受保护字段变化使旧审批失效	docs/phases/M3-notification-approval/evidence/db-approval.txt	verified
+2026-12-22T09:40:00Z	M3	批准后派发前复核，目标通知消失时 ABORTED，不调用发送	TOCTOU 测试删除通知后批准，状态 ABORTED 且回复文件不存在	docs/phases/M3-notification-approval/evidence/db-toctou-aborted.txt	verified
+2026-12-22T09:42:00Z	M3	RemoteInput 发送进入 DISPATCHED_UNKNOWN，用户点已发送后 CONFIRMED	不能自动确认送达，不自动重放	docs/phases/M3-notification-approval/evidence/db-confirmed.txt	verified
+2026-12-22T09:44:00Z	M3	无 RemoteInput 时生成 DRAFT_CARD 并提示打开目标 App	降级路径已通过真机 UI 验证	docs/phases/M3-notification-approval/evidence/m3-draft.png	verified

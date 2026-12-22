@@ -1,5 +1,6 @@
 package com.github.kirer.agent.ui.session
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +88,13 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(items, key = { it.itemId }) { item ->
-                    SessionItemRow(item, onContinue = viewModel::continueTask)
+                    SessionItemRow(
+                        item = item,
+                        onContinue = viewModel::continueTask,
+                        onApprove = viewModel::approve,
+                        onReject = viewModel::reject,
+                        onReconcile = viewModel::resolveReconciliation,
+                    )
                 }
             }
             HorizontalDivider()
@@ -122,12 +131,18 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
 }
 
 @Composable
-private fun SessionItemRow(item: SessionItemEntity, onContinue: (String) -> Unit) {
+private fun SessionItemRow(
+    item: SessionItemEntity,
+    onContinue: (String) -> Unit,
+    onApprove: (String) -> Unit,
+    onReject: (String) -> Unit,
+    onReconcile: (String, Boolean) -> Unit,
+) {
     when (item.type) {
         SessionItemType.USER_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), true)
         SessionItemType.ASSISTANT_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), false)
         SessionItemType.TASK_CARD -> TaskCard(item, onContinue)
-        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(item)
+        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(item, onApprove, onReject, onReconcile)
     }
 }
 
@@ -190,7 +205,13 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit) {
 }
 
 @Composable
-private fun ControlCard(item: SessionItemEntity) {
+private fun ControlCard(
+    item: SessionItemEntity,
+    onApprove: (String) -> Unit,
+    onReject: (String) -> Unit,
+    onReconcile: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
     val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -204,6 +225,33 @@ private fun ControlCard(item: SessionItemEntity) {
             Text(payload.title, style = MaterialTheme.typography.titleSmall)
             payload.lines.forEach { line ->
                 Text("· $line", style = MaterialTheme.typography.bodySmall)
+            }
+            when (payload.kind) {
+                "APPROVAL_CARD" -> payload.approvalId?.let { approvalId ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onApprove(approvalId) }) { Text("批准并发送") }
+                        OutlinedButton(onClick = { onReject(approvalId) }) { Text("拒绝") }
+                    }
+                }
+
+                "RECONCILE_CARD" -> payload.reconcileId?.let { actionId ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onReconcile(actionId, true) }) { Text("已发送") }
+                        OutlinedButton(onClick = { onReconcile(actionId, false) }) { Text("未发送") }
+                    }
+                }
+
+                "DRAFT_CARD" -> payload.packageName?.let { packageName ->
+                    OutlinedButton(
+                        onClick = {
+                            context.packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
+                                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        },
+                    ) {
+                        Text("打开目标 App")
+                    }
+                }
             }
         }
     }

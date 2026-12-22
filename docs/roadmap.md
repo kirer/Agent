@@ -9,8 +9,8 @@
 | M0 | 新增工程基线 | 协作文档、Git、Gradle、Compose 和 Room 构建基线 | 已完成 |
 | M1 | Phase 0 | 真机能力探针和设备能力矩阵 | 已完成 |
 | M2 | Phase 1 | 严格单会话内核 MVP | 已完成 |
-| M3 | Phase 2 | 高安全通知闭环 | 下一步 |
-| M4 | Phase 3 | 前台 GUI Driver 与触控礼让 | 未开始 |
+| M3 | Phase 2 | 高安全通知闭环 | 已完成 |
+| M4 | Phase 3 | 前台 GUI Driver 与触控礼让 | 下一步 |
 | M5 | Phase 4 | 并发调度、上下文隔离与记忆 | 未开始 |
 | M6 | Phase 5 | 参数化 Skill 与诊断生态 | 未开始 |
 

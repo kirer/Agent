@@ -1,0 +1,9 @@
+M3 notification approval evidence (uiautomator / adb)
+1. /notifications -> 可回复通知: 0. com.github.kirer.agent · Agent M1 测试通知 · 动作 1 · RemoteInput 回复
+2. /reply 0 hello -> APPROVAL_CARD 审批通知回复: 包名 com.github.kirer.agent, 通知 Agent M1 测试通知, 回复 hello, 风险 EXTERNAL_LOW, 批准并发送 / 拒绝 buttons.
+3. Before approval DB: pending_approvals consumed_at NULL; action_executions dispatch_state PREPARED, reconcile_status NONE.
+4. Tap 批准并发送 -> 已批准并派发，状态 DISPATCHED_UNKNOWN，等待核对. RECONCILE_CARD 待核对 with 已发送 / 未发送. DB action DISPATCHED_UNKNOWN, reconcile PENDING, approval consumed_at set. files/m3-reply-received.txt contains hello.
+5. Tap 已发送 -> 已确认已发送。 DB action CONFIRMED, reconcile CONFIRMED_SENT.
+6. TOCTOU: post notification, /reply 0 toctou -> APPROVAL_CARD; cancel notification then tap 批准并发送 -> 派发前复核未通过，已中止：目标通知已不存在 -> RECONCILE_CARD 需要核对. DB action ABORTED, reconcile NEEDS_RECONCILIATION. m3-reply-received.txt removed before and absent after, proving no send.
+7. Fallback: post plain action notification, /notifications -> 0. ... 无 RemoteInput; /reply 0 fallback -> DRAFT_CARD 通知回复草稿: 该通知没有 RemoteInput。草稿：fallback。请打开目标 App 手动发送。打开目标 App button.
+8. DB user_version=2 after migration from M2; tasks and session data preserved.

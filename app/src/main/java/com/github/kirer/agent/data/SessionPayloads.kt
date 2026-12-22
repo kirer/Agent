@@ -15,6 +15,9 @@ data class ControlCardPayload(
     val kind: String,
     val title: String,
     val lines: List<String>,
+    val approvalId: String? = null,
+    val reconcileId: String? = null,
+    val packageName: String? = null,
 )
 
 object SessionPayloads {
@@ -32,10 +35,22 @@ object SessionPayloads {
         .put("canContinue", canContinue)
         .toString()
 
-    fun controlCard(kind: String, title: String, lines: List<String>): String = JSONObject()
+    fun controlCard(
+        kind: String,
+        title: String,
+        lines: List<String>,
+        approvalId: String? = null,
+        reconcileId: String? = null,
+        packageName: String? = null,
+    ): String = JSONObject()
         .put("kind", kind)
         .put("title", title)
         .put("lines", JSONArray(lines))
+        .apply {
+            if (approvalId != null) put("approvalId", approvalId)
+            if (reconcileId != null) put("reconcileId", reconcileId)
+            if (packageName != null) put("packageName", packageName)
+        }
         .toString()
 
     fun parseText(payloadJson: String): String {
@@ -64,6 +79,9 @@ object SessionPayloads {
                 lines = buildList {
                     for (index in 0 until array.length()) add(array.getString(index))
                 },
+                approvalId = json.optString("approvalId").takeIf { it.isNotBlank() },
+                reconcileId = json.optString("reconcileId").takeIf { it.isNotBlank() },
+                packageName = json.optString("packageName").takeIf { it.isNotBlank() },
             )
         }.getOrNull()
     }

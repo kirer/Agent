@@ -1,0 +1,4 @@
+user_version 2
+tables ['session_items', 'tasks', 'pending_approvals', 'action_executions']
+tasks [('M2 checkpoint test', 'SUCCEEDED'), ('cancel test', 'WAITING_USER')]
+action_executions [('CONFIRMED', 'CONFIRMED_SENT'), ('ABORTED', 'NEEDS_RECONCILIATION')]

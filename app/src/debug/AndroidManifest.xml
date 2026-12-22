@@ -40,6 +40,21 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <receiver
+            android:name=".notification.TestReplyReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notification.TestNotificationReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.github.kirer.agent.action.M3_POST_TEST_NOTIFICATION" />
+                <action android:name="com.github.kirer.agent.action.M3_CANCEL_TEST_NOTIFICATION" />
+                <action android:name="com.github.kirer.agent.action.M3_POST_PLAIN_TEST_NOTIFICATION" />
+                <action android:name="com.github.kirer.agent.action.M3_CANCEL_PLAIN_TEST_NOTIFICATION" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

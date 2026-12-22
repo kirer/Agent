@@ -2,13 +2,11 @@
 
 更新时间：2026-12-22
 
-M2 已完成，下一阶段是 M3 高安全通知闭环。
-
-M2 实现提交：`ae318ce`。
+M3 已完成，下一阶段是 M4 前台 GUI Driver 与触控礼让。
 
 ## 当前阶段
 
-M0 工程与协作基线、M1 真机能力探针和 M2 单会话内核 MVP 已完成。下一阶段是 M3 高安全通知闭环，尚未开始。
+M0、M1、M2 和 M3 已完成。下一阶段是 M4 前台 GUI Driver 与触控礼让，尚未开始。
 
 ## 已完成
 
@@ -26,6 +24,9 @@ M0 工程与协作基线、M1 真机能力探针和 M2 单会话内核 MVP 已�
 - 单会话 Compose 时间线、Room 持久化、任务卡和检查点继续流程。
 - 假网关 `ModelGateway`、PII 脱敏、Schema 校验、步骤预算和模型调用账本。
 - `/tasks`、`/doctor`、`/cancel` 和占位控制卡。
+- M3 的 `AgentNotificationListenerService`、`NotificationDriver`、`PolicyEngine`、`ApprovalManager`。
+- `APPROVAL_CARD`、`RECONCILE_CARD`、`DRAFT_CARD` 和批准、拒绝、核对按钮。
+- 数据库版本 2 和 `action_executions`，迁移保留 M2 数据。
 
 ## 已验证
 
@@ -47,6 +48,11 @@ M0 工程与协作基线、M1 真机能力探针和 M2 单会话内核 MVP 已�
 - 第二个自然语言输入被单活动任务规则拦截；`/cancel` 将 `cancel test` 设为 `CANCELLED`。
 - seed RUNNING 后启动恢复出现 `TASK_RECOVERING` 并完成任务。
 - 11 项单元测试通过，Debug 和 Release 构建通过。
+- 通知监听和 RemoteInput 元数据通过 `/notifications` 和 `/reply 0 hello` 进入审批卡。
+- 点击批准并发送后 `DISPATCHED_UNKNOWN`，本地回复接收器收到 `hello`，点已发送后 `CONFIRMED`。
+- TOCTOU：取消通知后批准，状态 `ABORTED`，reconcile `NEEDS_RECONCILIATION`，不产生回复。
+- 无 RemoteInput 的测试通知进入 `DRAFT_CARD` 并显示打开目标 App 按钮。
+- 14 项单元测试通过，Debug 和 Release 构建通过。
 
 ## 未验证或已知限制
 
@@ -62,10 +68,12 @@ M0 工程与协作基线、M1 真机能力探针和 M2 单会话内核 MVP 已�
 - 远端 Git 仓库尚未配置。
 - `/approvals`、`/skills`、`/memory`、`/profiles`、`/export` 仍为占位卡。
 - 审批、通知和 GUI 执行尚未实现，属于 M3 到 M6。
+- M3 只验证本地测试通知的 RemoteInput 回复，真实第三方 App 回复未验证。
+- `FINANCIAL`、`DESTRUCTIVE` 等高风险动作只有策略单元测试，没有执行实现。
 
 ## 下一步
 
-进入 M3。先写 `docs/phases/M3-notification-approval/` 下的需求、设计和实现计划，再实现通知监听、RemoteInput、策略门禁和审批。
+进入 M4。先写 `docs/phases/M4-accessibility-driver/` 下的需求、设计和实现计划，再实现前台 GUI Driver、Echo 过滤、规则包热加载和触控礼让。
 
 ## 复现命令
 
@@ -76,4 +84,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -W -n com.github.kirer.agent/.MainActivity
 ```
 
-证据见 [M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
+证据见 [M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。

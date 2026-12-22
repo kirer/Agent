@@ -10,6 +10,8 @@ class SlashCommandParserTest {
         assertEquals(SlashCommand.TASKS, SlashCommandParser.parse("  /tasks "))
         assertEquals(SlashCommand.DOCTOR, SlashCommandParser.parse("/doctor"))
         assertEquals(SlashCommand.CANCEL, SlashCommandParser.parse("/CANCEL now"))
+        assertEquals(SlashCommand.NOTIFICATIONS, SlashCommandParser.parse("/notifications"))
+        assertEquals(SlashCommand.REPLY, SlashCommandParser.parse("/reply 0 hello"))
     }
 
     @Test

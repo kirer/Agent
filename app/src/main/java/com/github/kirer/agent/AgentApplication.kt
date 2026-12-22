@@ -6,6 +6,8 @@ import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.data.local.AgentDatabase
 import com.github.kirer.agent.model.FakeModelGateway
 import com.github.kirer.agent.model.ModelGateway
+import com.github.kirer.agent.notification.NotificationDriver
+import com.github.kirer.agent.policy.ApprovalManager
 import com.github.kirer.agent.runtime.RuntimeManager
 
 class AppContainer(context: Context) {
@@ -13,6 +15,8 @@ class AppContainer(context: Context) {
     val repository: AgentRepository = AgentRepository(database)
     val modelGateway: ModelGateway = FakeModelGateway()
     val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway)
+    val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)
+    val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
 }
 
 class AgentApplication : Application() {

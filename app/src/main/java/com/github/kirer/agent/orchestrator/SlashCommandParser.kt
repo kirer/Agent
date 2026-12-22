@@ -9,6 +9,8 @@ enum class SlashCommand {
     DOCTOR,
     EXPORT,
     CANCEL,
+    NOTIFICATIONS,
+    REPLY,
 }
 
 object SlashCommandParser {
@@ -23,6 +25,8 @@ object SlashCommandParser {
             "/doctor" -> SlashCommand.DOCTOR
             "/export" -> SlashCommand.EXPORT
             "/cancel" -> SlashCommand.CANCEL
+            "/notifications" -> SlashCommand.NOTIFICATIONS
+            "/reply" -> SlashCommand.REPLY
             else -> null
         }
     }

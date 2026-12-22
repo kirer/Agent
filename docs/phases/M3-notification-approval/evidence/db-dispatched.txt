@@ -1,0 +1,3 @@
+approvals: [('2d751676-03af-492b-8682-ca01e3a61047', '91ab3698-8c9c-46d9-8179-2c7f3ee145ef', 'com.github.kirer.agent', 'NOTIFICATION_REPLY', 1, 1797931598316, 1797931877692)]
+actions: [('91ab3698-8c9c-46d9-8179-2c7f3ee145ef', 'DISPATCHED_UNKNOWN', 'EXTERNAL_LOW', 'NOTIFICATION_REPLY', '0|com.github.kirer.agent|1001|null|10359', 0, 'c6f29218d647d745e2122ac4073ad9ea63936cd0945b88bcd5ea77bab3cd7b5e', 'PENDING')]
+fields: [('{"notificationKey":"0|com.github.kirer.agent|1001|null|10359","notificationTitle":"Agent M1 测试通知","actionTitle":"回复","resultKey":"m1_reply","replyText":"hello"}',)]

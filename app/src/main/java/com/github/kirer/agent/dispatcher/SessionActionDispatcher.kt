@@ -3,24 +3,39 @@ package com.github.kirer.agent.dispatcher
 import android.content.Context
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.diagnostics.DoctorChecker
+import com.github.kirer.agent.notification.NotificationDriver
 import com.github.kirer.agent.orchestrator.SlashCommand
 import com.github.kirer.agent.orchestrator.SlashCommandParser
+import com.github.kirer.agent.policy.ApprovalManager
+import com.github.kirer.agent.policy.ApprovalOutcome
+import com.github.kirer.agent.policy.ApprovalRequestOutcome
+import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.runtime.RuntimeManager
 
 sealed interface SessionAction {
     data class SubmitText(val text: String) : SessionAction
     data class ContinueTask(val jobId: String) : SessionAction
+    data class ApproveAction(val approvalId: String) : SessionAction
+    data class RejectAction(val approvalId: String) : SessionAction
+    data class ResolveReconciliation(val actionId: String, val sent: Boolean) : SessionAction
 }
 
 class SessionActionDispatcher(
     private val context: Context,
     private val repository: AgentRepository,
     private val runtimeManager: RuntimeManager,
+    private val notificationDriver: NotificationDriver,
+    private val approvalManager: ApprovalManager,
 ) {
+    private val replyPattern = Regex("^/reply\\s+(\\d+)\\s+(.+)$", RegexOption.IGNORE_CASE)
+
     suspend fun dispatch(action: SessionAction) {
         when (action) {
             is SessionAction.SubmitText -> handleText(action.text)
             is SessionAction.ContinueTask -> handleContinue(action.jobId)
+            is SessionAction.ApproveAction -> handleApprove(action.approvalId)
+            is SessionAction.RejectAction -> handleReject(action.approvalId)
+            is SessionAction.ResolveReconciliation -> handleReconcile(action.actionId, action.sent)
         }
     }
 
@@ -32,8 +47,10 @@ class SessionActionDispatcher(
             val command = SlashCommandParser.parse(text)
             if (command == null) {
                 repository.appendAssistantMessage(
-                    "未知指令：${text.substringBefore(' ')}。可用：/tasks /approvals /skills /memory /profiles /doctor /export /cancel",
+                    "未知指令：${text.substringBefore(' ')}。可用：/tasks /approvals /skills /memory /profiles /doctor /export /cancel /notifications /reply",
                 )
+            } else if (command == SlashCommand.REPLY) {
+                handleReplyCommand(text)
             } else {
                 handleSlash(command)
             }
@@ -72,12 +89,118 @@ class SessionActionDispatcher(
                 repository.appendControlCard("DOCTOR", "设备体检", DoctorChecker.check(context).lines)
             }
 
+            SlashCommand.NOTIFICATIONS -> handleNotificationsCommand()
             SlashCommand.APPROVALS -> placeholder("APPROVALS", "待审批", "暂无待审批。审批流在 M3 实现。")
             SlashCommand.SKILLS -> placeholder("SKILLS", "Skill", "Skill 引擎在 M6 实现。")
             SlashCommand.MEMORY -> placeholder("MEMORY", "记忆", "记忆管理在 M5 实现。")
             SlashCommand.PROFILES -> placeholder("PROFILES", "Profile", "Profile 管理在后续阶段实现。")
             SlashCommand.EXPORT -> placeholder("EXPORT", "诊断导出", "脱敏诊断包在 M6 实现。")
+            SlashCommand.REPLY -> Unit
         }
+    }
+
+    private suspend fun handleNotificationsCommand() {
+        val candidates = notificationDriver.listCandidates()
+        val lines = if (candidates.isEmpty()) {
+            listOf("没有带 RemoteInput 的活动通知。请确认通知监听已授权。")
+        } else {
+            candidates.mapIndexed { index, candidate ->
+                val candidateRemoteInput = candidate.remoteInputAction
+                val remoteInput = if (candidateRemoteInput != null) {
+                    "RemoteInput ${candidateRemoteInput.title}"
+                } else {
+                    "无 RemoteInput"
+                }
+                "$index. ${candidate.packageName} · ${candidate.title} · 动作 ${candidate.actions.size} · $remoteInput"
+            }
+        }
+        repository.appendControlCard("NOTIFICATIONS", "可回复通知", lines)
+    }
+
+    private suspend fun handleReplyCommand(raw: String) {
+        val match = replyPattern.matchEntire(raw.trim())
+        if (match == null) {
+            repository.appendAssistantMessage("用法：/reply <候选索引> <回复文本>")
+            return
+        }
+        val index = match.groupValues[1].toIntOrNull()
+        val replyText = match.groupValues[2].trim()
+        if (index == null || replyText.isEmpty()) {
+            repository.appendAssistantMessage("用法：/reply <候选索引> <回复文本>")
+            return
+        }
+        val candidates = notificationDriver.listCandidates()
+        val candidate = candidates.getOrNull(index)
+        if (candidate == null) {
+            repository.appendAssistantMessage("候选索引无效：$index，共有 ${candidates.size} 个可回复通知。请先发送 /notifications。")
+            return
+        }
+        if (candidate.remoteInputAction == null) {
+            repository.appendControlCard(
+                "DRAFT_CARD",
+                "通知回复草稿",
+                listOf("该通知没有 RemoteInput。", "草稿：$replyText", "请打开目标 App 手动发送。"),
+                packageName = candidate.packageName,
+            )
+            return
+        }
+        when (val outcome = approvalManager.requestNotificationReply(candidate, replyText)) {
+            is ApprovalRequestOutcome.Created -> repository.appendControlCard(
+                "APPROVAL_CARD",
+                "审批通知回复",
+                listOf(
+                    "包名: ${candidate.packageName}",
+                    "通知: ${outcome.title}",
+                    "回复: ${outcome.replyText}",
+                    "风险: ${outcome.riskLevel}",
+                    "有效期至: ${outcome.expiresAt}",
+                ),
+                approvalId = outcome.approvalId,
+                packageName = candidate.packageName,
+            )
+            is ApprovalRequestOutcome.DraftRequired -> repository.appendControlCard(
+                "DRAFT_CARD",
+                "通知回复草稿",
+                listOf(outcome.reason, "草稿：$replyText"),
+                packageName = candidate.packageName,
+            )
+            is ApprovalRequestOutcome.Rejected -> repository.appendAssistantMessage("无法创建审批：${outcome.reason}")
+        }
+    }
+
+    private suspend fun handleApprove(approvalId: String) {
+        when (val outcome = approvalManager.approve(approvalId, ApprovalSource.UI_CARD)) {
+            is ApprovalOutcome.Dispatched -> {
+                repository.appendAssistantMessage("已批准并派发，状态 DISPATCHED_UNKNOWN，等待核对。")
+                repository.appendControlCard(
+                    "RECONCILE_CARD",
+                    "待核对",
+                    listOf("回复已提交，但无法自动确认是否送达。", "请确认已发送或未发送。"),
+                    reconcileId = outcome.actionId,
+                )
+            }
+            is ApprovalOutcome.NeedsReconciliation -> {
+                repository.appendAssistantMessage("派发前复核未通过，已中止：${outcome.reason}")
+                repository.appendControlCard(
+                    "RECONCILE_CARD",
+                    "需要核对",
+                    listOf("派发前复核未通过，动作未执行。", outcome.reason),
+                    reconcileId = outcome.actionId,
+                )
+            }
+            is ApprovalOutcome.Rejected -> repository.appendAssistantMessage("审批未通过：${outcome.reason}")
+            is ApprovalOutcome.Failed -> repository.appendAssistantMessage("发送失败：${outcome.reason}")
+        }
+    }
+
+    private suspend fun handleReject(approvalId: String) {
+        val outcome = approvalManager.reject(approvalId, ApprovalSource.UI_CARD)
+        repository.appendAssistantMessage("已拒绝该操作。")
+    }
+
+    private suspend fun handleReconcile(actionId: String, sent: Boolean) {
+        approvalManager.resolveReconciliation(actionId, sent)
+        repository.appendAssistantMessage(if (sent) "已确认已发送。" else "已确认未发送，动作不会重放。")
     }
 
     private suspend fun placeholder(kind: String, title: String, line: String) {

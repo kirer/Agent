@@ -86,3 +86,27 @@ interface ModelCallDao {
     @Query("SELECT * FROM model_calls WHERE job_id = :jobId ORDER BY created_at ASC")
     suspend fun getCallsForJob(jobId: String): List<ModelCallEntity>
 }
+
+@Dao
+interface ApprovalDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertApproval(approval: PendingApprovalEntity)
+
+    @Query("SELECT * FROM pending_approvals WHERE approval_id = :approvalId LIMIT 1")
+    suspend fun getApproval(approvalId: String): PendingApprovalEntity?
+
+    @Query("SELECT * FROM pending_approvals ORDER BY expires_at ASC")
+    fun observeApprovals(): Flow<List<PendingApprovalEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAction(action: ActionExecutionEntity)
+
+    @Query("SELECT * FROM action_executions WHERE action_id = :actionId LIMIT 1")
+    suspend fun getAction(actionId: String): ActionExecutionEntity?
+
+    @Query("SELECT * FROM action_executions WHERE approval_id = :approvalId LIMIT 1")
+    suspend fun getActionByApproval(approvalId: String): ActionExecutionEntity?
+
+    @Query("SELECT * FROM action_executions ORDER BY created_at ASC")
+    fun observeActions(): Flow<List<ActionExecutionEntity>>
+}

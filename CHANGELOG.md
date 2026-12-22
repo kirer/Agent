@@ -1,5 +1,14 @@
 # Changelog
 
+## M3 高安全通知闭环
+
+- 数据库版本 2，增加 `action_executions`，迁移保留 M2 数据。
+- 生产 `AgentNotificationListenerService`、`NotificationDriver` 和 RemoteInput 回复。
+- `PolicyEngine`、`ApprovalManager`、规范化审批哈希和派发前 TOCTOU 复核。
+- `APPROVAL_CARD`、`RECONCILE_CARD`、`DRAFT_CARD` 及批准、拒绝、核对按钮。
+- `NotificationDriver` 发送后进入 `DISPATCHED_UNKNOWN`，用户确认后 `CONFIRMED`。
+- 14 项单元测试、Debug 和 Release 构建通过。
+
 ## M2 单会话内核 MVP
 
 - Room 版本 1：`session_items`、`tasks`、`task_events`、`task_checkpoints`、`pending_approvals`、`model_calls`。

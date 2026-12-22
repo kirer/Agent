@@ -3,6 +3,8 @@ package com.github.kirer.agent.data
 import androidx.room.withTransaction
 import com.github.kirer.agent.core.AppIdentity
 import com.github.kirer.agent.data.local.AgentDatabase
+import com.github.kirer.agent.data.local.ActionExecutionEntity
+import com.github.kirer.agent.data.local.ApprovalDao
 import com.github.kirer.agent.data.local.ModelCallDao
 import com.github.kirer.agent.data.local.ModelCallEntity
 import com.github.kirer.agent.data.local.SessionDao
@@ -12,6 +14,7 @@ import com.github.kirer.agent.data.local.TaskCheckpointEntity
 import com.github.kirer.agent.data.local.TaskDao
 import com.github.kirer.agent.data.local.TaskEntity
 import com.github.kirer.agent.data.local.TaskEventEntity
+import com.github.kirer.agent.data.local.PendingApprovalEntity
 import com.github.kirer.agent.domain.TaskBudget
 import com.github.kirer.agent.domain.TaskStatus
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +25,7 @@ class AgentRepository(private val database: AgentDatabase) {
     private val sessionDao: SessionDao = database.sessionDao()
     private val taskDao: TaskDao = database.taskDao()
     private val modelCallDao: ModelCallDao = database.modelCallDao()
+    private val approvalDao: ApprovalDao = database.approvalDao()
 
     fun observeSessionItems(): Flow<List<SessionItemEntity>> =
         sessionDao.observeSession(AppIdentity.MAIN_SESSION_ID)
@@ -40,7 +44,14 @@ class AgentRepository(private val database: AgentDatabase) {
     suspend fun appendAssistantMessage(text: String): SessionItemEntity =
         appendMessage(SessionItemType.ASSISTANT_MESSAGE, text)
 
-    suspend fun appendControlCard(kind: String, title: String, lines: List<String>): SessionItemEntity {
+    suspend fun appendControlCard(
+        kind: String,
+        title: String,
+        lines: List<String>,
+        approvalId: String? = null,
+        reconcileId: String? = null,
+        packageName: String? = null,
+    ): SessionItemEntity {
         return database.withTransaction {
             val item = SessionItemEntity(
                 itemId = UUID.randomUUID().toString(),
@@ -48,7 +59,14 @@ class AgentRepository(private val database: AgentDatabase) {
                 sequence = nextSequence(),
                 type = SessionItemType.INLINE_CONTROL_CARD,
                 jobId = null,
-                payloadJson = SessionPayloads.controlCard(kind, title, lines),
+                payloadJson = SessionPayloads.controlCard(
+                    kind,
+                    title,
+                    lines,
+                    approvalId = approvalId,
+                    reconcileId = reconcileId,
+                    packageName = packageName,
+                ),
                 updatedAt = System.currentTimeMillis(),
             )
             sessionDao.upsert(item)
@@ -153,6 +171,23 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun getModelCalls(jobId: String): List<ModelCallEntity> =
         modelCallDao.getCallsForJob(jobId)
+
+    suspend fun upsertApproval(approval: PendingApprovalEntity) {
+        approvalDao.upsertApproval(approval)
+    }
+
+    suspend fun getApproval(approvalId: String): PendingApprovalEntity? =
+        approvalDao.getApproval(approvalId)
+
+    suspend fun upsertAction(action: ActionExecutionEntity) {
+        approvalDao.upsertAction(action)
+    }
+
+    suspend fun getAction(actionId: String): ActionExecutionEntity? =
+        approvalDao.getAction(actionId)
+
+    suspend fun getActionByApproval(approvalId: String): ActionExecutionEntity? =
+        approvalDao.getActionByApproval(approvalId)
 
     suspend fun cancelTask(jobId: String): Boolean {
         return database.withTransaction {
