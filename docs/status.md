@@ -2,13 +2,11 @@
 
 更新时间：2026-12-22
 
-M4 已完成，下一阶段是 M5 并发调度、上下文隔离与记忆。
-
-M4 实现提交：`0b80e65`。
+M5 已完成，下一阶段是 M6 参数化 Skill 与诊断生态。
 
 ## 当前阶段
 
-M0 到 M4 已完成。下一阶段是 M5 并发调度、上下文隔离与记忆，尚未开始。
+M0 到 M5 已完成。下一阶段是 M6 参数化 Skill 与诊断生态，尚未开始。
 
 ## 已完成
 
@@ -31,6 +29,8 @@ M0 到 M4 已完成。下一阶段是 M5 并发调度、上下文隔离与记忆
 - 数据库版本 2 和 `action_executions`，迁移保留 M2 数据。
 - M4 的 `ExecutionDriver` 契约、`AccessibilityDriver`、`AgentAccessibilityService`。
 - `EchoWindowTracker`、`AdapterRuleBundle`、`RuleBundleHotLoader`、`TakeoverDecider` 和 `VisionFallbackPolicy`。
+- M5 的 `ResourceLockManager`、`DependencyScheduler`、`ContextAssembler` 和四层记忆。
+- 多活动任务 `SELECTION_CARD`、`/memory` 管理和 `job_traces`。
 
 ## 已验证
 
@@ -59,6 +59,9 @@ M0 到 M4 已完成。下一阶段是 M5 并发调度、上下文隔离与记忆
 - 14 项单元测试通过，Debug 和 Release 构建通过。
 - `/m4probe` 真机输出：`driver=accessibility available=true`、`connected=true root=true`、`nodes=30 clickable=3`、`package=com.github.kirer.agent expectedTextFound=true`、`verify=true`。
 - 21 项单元测试通过，Debug 和 Release 构建通过。
+- M5 真机：`task one` CHECKPOINTED 后输入 `cancel` 出现 2 个选项的选择卡；点击 `取消：task one` 后只有该任务 CANCELLED。
+- `/memory add note1` 保存成功，`/memory` 显示 `4c4affaa · SEMANTIC · user · note1`，`/memory forget 4` 删除。
+- 26 项单元测试通过，Debug 和 Release 构建通过。
 
 ## 未验证或已知限制
 
@@ -79,10 +82,12 @@ M0 到 M4 已完成。下一阶段是 M5 并发调度、上下文隔离与记忆
 - M4 的 Echo 判定和规则包回滚只有单元测试，没有真实用户触控时序测量。
 - 规则包签名是 SHA-256 内容摘要占位，不是真实公钥签名。
 - 没有真实第三方 App 适配器；VISION 未接入真实 VLM。
+- M5 的步骤仍由 Mutex 串行，不是并行执行；Echo 用户介入尚未接到 `PAUSED_BY_USER`。
+- 记忆的 `sensitive` 字段已预留，Keystore 加密未实现。
 
 ## 下一步
 
-进入 M5。先写 `docs/phases/M5-concurrency-memory/` 下的需求、设计和实现计划，再实现多任务选择卡、资源锁、上下文隔离和四层记忆。
+进入 M6。先写 `docs/phases/M6-skill-diagnostics/` 下的需求、设计和实现计划，再实现参数化 Skill、DRY_RUN、SKILL_CARD、诊断导出和 VirtualDisplay 决定。
 
 ## 复现命令
 
@@ -93,4 +98,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell am start -W -n com.github.kirer.agent/.MainActivity
 ```
 
-证据见 [M4 ACCEPTANCE.md](phases/M4-accessibility-driver/ACCEPTANCE.md)、[M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。
+证据见 [M5 ACCEPTANCE.md](phases/M5-concurrency-memory/ACCEPTANCE.md)、[M4 ACCEPTANCE.md](phases/M4-accessibility-driver/ACCEPTANCE.md)、[M3 ACCEPTANCE.md](phases/M3-notification-approval/ACCEPTANCE.md)、[M2 ACCEPTANCE.md](phases/M2-single-session-mvp/ACCEPTANCE.md)、[M1 ACCEPTANCE.md](phases/M1-capability-probes/ACCEPTANCE.md) 和 [M0 ACCEPTANCE.md](phases/M0-engineering-baseline/ACCEPTANCE.md)。

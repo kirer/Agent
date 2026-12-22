@@ -1,0 +1,5 @@
+user_version 3
+tables ['memories', 'job_traces']
+tasks [('M2 checkpoint test', 'SUCCEEDED'), ('cancel test', 'WAITING_USER'), ('task one', 'CANCELLED')]
+job_traces [('399fc61b-bd38-4333-a02f-e4cf0c9decf1', 0, 'MODEL_RESPONSE', 'action=CHECKPOINT; summary=已完成第一步分析，检查点已保存')]
+memories 0

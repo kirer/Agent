@@ -5,6 +5,10 @@ import com.github.kirer.agent.core.AppIdentity
 import com.github.kirer.agent.data.local.AgentDatabase
 import com.github.kirer.agent.data.local.ActionExecutionEntity
 import com.github.kirer.agent.data.local.ApprovalDao
+import com.github.kirer.agent.data.local.JobTraceDao
+import com.github.kirer.agent.data.local.JobTraceEntity
+import com.github.kirer.agent.data.local.MemoryDao
+import com.github.kirer.agent.data.local.MemoryEntity
 import com.github.kirer.agent.data.local.ModelCallDao
 import com.github.kirer.agent.data.local.ModelCallEntity
 import com.github.kirer.agent.data.local.SessionDao
@@ -26,6 +30,8 @@ class AgentRepository(private val database: AgentDatabase) {
     private val taskDao: TaskDao = database.taskDao()
     private val modelCallDao: ModelCallDao = database.modelCallDao()
     private val approvalDao: ApprovalDao = database.approvalDao()
+    private val memoryDao: MemoryDao = database.memoryDao()
+    private val jobTraceDao: JobTraceDao = database.jobTraceDao()
 
     fun observeSessionItems(): Flow<List<SessionItemEntity>> =
         sessionDao.observeSession(AppIdentity.MAIN_SESSION_ID)
@@ -51,6 +57,7 @@ class AgentRepository(private val database: AgentDatabase) {
         approvalId: String? = null,
         reconcileId: String? = null,
         packageName: String? = null,
+        options: List<SelectionOption>? = null,
     ): SessionItemEntity {
         return database.withTransaction {
             val item = SessionItemEntity(
@@ -66,6 +73,7 @@ class AgentRepository(private val database: AgentDatabase) {
                     approvalId = approvalId,
                     reconcileId = reconcileId,
                     packageName = packageName,
+                    options = options,
                 ),
                 updatedAt = System.currentTimeMillis(),
             )
@@ -159,6 +167,8 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun getActiveTask(): TaskEntity? = taskDao.getActiveTask()
 
+    suspend fun getActiveTasks(): List<TaskEntity> = taskDao.getActiveTasks()
+
     suspend fun getRunningTasks(): List<TaskEntity> = taskDao.getRunningTasks()
 
     suspend fun getEvents(jobId: String): List<TaskEventEntity> = taskDao.getEvents(jobId)
@@ -188,6 +198,24 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun getActionByApproval(approvalId: String): ActionExecutionEntity? =
         approvalDao.getActionByApproval(approvalId)
+
+    suspend fun upsertMemory(memory: MemoryEntity) {
+        memoryDao.upsert(memory)
+    }
+
+    suspend fun getMemories(): List<MemoryEntity> = memoryDao.getAll()
+
+    suspend fun deleteMemory(memoryId: String): Int = memoryDao.delete(memoryId)
+
+    suspend fun appendJobTrace(trace: JobTraceEntity) {
+        jobTraceDao.insert(trace)
+    }
+
+    suspend fun getJobTraces(jobId: String): List<JobTraceEntity> = jobTraceDao.getForJob(jobId)
+
+    suspend fun countJobTraces(): Int = jobTraceDao.count()
+
+    suspend fun deleteExpiredJobTraces(now: Long): Int = jobTraceDao.deleteExpired(now)
 
     suspend fun cancelTask(jobId: String): Boolean {
         return database.withTransaction {

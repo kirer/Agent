@@ -1,0 +1,8 @@
+M5 UI flow evidence
+1. After install over M3 db: user_version=3, new tables memories and job_traces. Existing M3 tasks preserved.
+2. Created "task one" via natural language -> CHECKPOINTED; DB job_traces has one MODEL_RESPONSE trace.
+3. With active tasks cancel test (WAITING_USER) and task one (CHECKPOINTED), text "cancel" -> selection card "请选择要取消的任务" with 2 options; no task changed before selection.
+4. Tapped "取消：task one" -> assistant "已取消任务：task one"; DB task one CANCELLED, cancel test unchanged.
+5. /memory add note1 -> 已保存记忆：note1; DB memories contains 4c4affaa SEMANTIC user note1.
+6. /memory -> 4c4affaa · SEMANTIC · user · note1.
+7. /memory forget 4 -> 已遗忘记忆：4c4affaa; DB memories count 0.

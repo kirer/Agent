@@ -1,5 +1,14 @@
 # Changelog
 
+## M5 并发调度、上下文隔离与记忆
+
+- 数据库版本 3：`memories` 和 `job_traces`。
+- 允许多个活动任务，`取消`/`cancel` 在多个活动任务时显示 `SELECTION_CARD`。
+- `ResourceLockManager`、`DependencyScheduler` 和运行时 GUI_FOREGROUND 获取释放。
+- `ContextAssembler` 主会话排除 job_traces，runtime 只看本任务。
+- `/memory` 列出、添加和按 ID 前缀遗忘；四层记忆模型。
+- 新增 5 项单元测试，总计 26 项。
+
 ## M4 前台 GUI Driver 与触控礼让
 
 - 统一 `ExecutionDriver` 契约和 `AccessibilityDriver`。

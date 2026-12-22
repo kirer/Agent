@@ -44,6 +44,14 @@ interface TaskDao {
     )
     suspend fun getActiveTask(): TaskEntity?
 
+    @Query(
+        "SELECT * FROM tasks WHERE status IN " +
+            "('QUEUED','RUNNING','WAITING_RESOURCE','WAITING_USER','PAUSED_BY_USER'," +
+            "'CHECKPOINTED','RECOVERING','NEEDS_RECONCILIATION') " +
+            "ORDER BY created_at ASC",
+    )
+    suspend fun getActiveTasks(): List<TaskEntity>
+
     @Query("SELECT * FROM tasks WHERE status IN ('RUNNING','RECOVERING') ORDER BY created_at ASC")
     suspend fun getRunningTasks(): List<TaskEntity>
 
@@ -109,4 +117,34 @@ interface ApprovalDao {
 
     @Query("SELECT * FROM action_executions ORDER BY created_at ASC")
     fun observeActions(): Flow<List<ActionExecutionEntity>>
+}
+
+@Dao
+interface MemoryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(memory: MemoryEntity)
+
+    @Query("SELECT * FROM memories ORDER BY layer ASC, created_at ASC")
+    fun observeMemories(): Flow<List<MemoryEntity>>
+
+    @Query("SELECT * FROM memories ORDER BY created_at DESC")
+    suspend fun getAll(): List<MemoryEntity>
+
+    @Query("DELETE FROM memories WHERE memory_id = :memoryId")
+    suspend fun delete(memoryId: String): Int
+}
+
+@Dao
+interface JobTraceDao {
+    @Insert
+    suspend fun insert(trace: JobTraceEntity)
+
+    @Query("SELECT * FROM job_traces WHERE job_id = :jobId ORDER BY step ASC, created_at ASC")
+    suspend fun getForJob(jobId: String): List<JobTraceEntity>
+
+    @Query("SELECT COUNT(*) FROM job_traces")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM job_traces WHERE expires_at IS NOT NULL AND expires_at < :now")
+    suspend fun deleteExpired(now: Long): Int
 }

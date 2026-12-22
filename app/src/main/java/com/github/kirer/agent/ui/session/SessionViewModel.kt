@@ -58,6 +58,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         runAction(SessionAction.ResolveReconciliation(actionId, sent))
     }
 
+    fun selectOption(jobId: String) {
+        runAction(SessionAction.SelectOption(jobId))
+    }
+
     private fun runAction(action: SessionAction) {
         viewModelScope.launch {
             busyState.value = true

@@ -1,0 +1,2 @@
+memories [('4c4affaa-590b-4c71-b690-d706349a8219', 'SEMANTIC', 'user', 'note1', 1.0, 1)]
+traces 1

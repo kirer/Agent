@@ -10,12 +10,14 @@ import com.github.kirer.agent.model.ModelGateway
 import com.github.kirer.agent.notification.NotificationDriver
 import com.github.kirer.agent.policy.ApprovalManager
 import com.github.kirer.agent.runtime.RuntimeManager
+import com.github.kirer.agent.scheduler.ResourceLockManager
 
 class AppContainer(context: Context) {
     val database: AgentDatabase = AgentDatabase.getInstance(context)
     val repository: AgentRepository = AgentRepository(database)
     val modelGateway: ModelGateway = FakeModelGateway()
-    val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway)
+    val resourceLockManager: ResourceLockManager = ResourceLockManager()
+    val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway, resourceLockManager)
     val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)
     val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
     val accessibilityDriver: AccessibilityDriver = AccessibilityDriver()

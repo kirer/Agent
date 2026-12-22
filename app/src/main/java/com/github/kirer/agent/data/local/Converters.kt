@@ -2,6 +2,7 @@ package com.github.kirer.agent.data.local
 
 import androidx.room.TypeConverter
 import com.github.kirer.agent.domain.TaskStatus
+import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.model.ModelTier
 import com.github.kirer.agent.policy.DispatchState
 import com.github.kirer.agent.policy.ReconcileStatus
@@ -43,4 +44,10 @@ class AgentTypeConverters {
 
     @TypeConverter
     fun toReconcileStatus(value: String): ReconcileStatus = ReconcileStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromMemoryLayer(value: MemoryLayer): String = value.name
+
+    @TypeConverter
+    fun toMemoryLayer(value: String): MemoryLayer = MemoryLayer.valueOf(value)
 }

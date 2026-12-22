@@ -18,7 +18,10 @@ data class ControlCardPayload(
     val approvalId: String? = null,
     val reconcileId: String? = null,
     val packageName: String? = null,
+    val options: List<SelectionOption> = emptyList(),
 )
+
+data class SelectionOption(val label: String, val jobId: String)
 
 object SessionPayloads {
     fun message(text: String): String = JSONObject().put("text", text).toString()
@@ -42,6 +45,7 @@ object SessionPayloads {
         approvalId: String? = null,
         reconcileId: String? = null,
         packageName: String? = null,
+        options: List<SelectionOption>? = null,
     ): String = JSONObject()
         .put("kind", kind)
         .put("title", title)
@@ -50,6 +54,14 @@ object SessionPayloads {
             if (approvalId != null) put("approvalId", approvalId)
             if (reconcileId != null) put("reconcileId", reconcileId)
             if (packageName != null) put("packageName", packageName)
+            if (options != null) put(
+                "options",
+                JSONArray().apply {
+                    options.forEach { option ->
+                        put(JSONObject().put("label", option.label).put("jobId", option.jobId))
+                    }
+                },
+            )
         }
         .toString()
 
@@ -82,6 +94,14 @@ object SessionPayloads {
                 approvalId = json.optString("approvalId").takeIf { it.isNotBlank() },
                 reconcileId = json.optString("reconcileId").takeIf { it.isNotBlank() },
                 packageName = json.optString("packageName").takeIf { it.isNotBlank() },
+                options = json.optJSONArray("options")?.let { array ->
+                    buildList {
+                        for (index in 0 until array.length()) {
+                            val item = array.getJSONObject(index)
+                            add(SelectionOption(item.optString("label"), item.optString("jobId")))
+                        }
+                    }
+                }.orEmpty(),
             )
         }.getOrNull()
     }

@@ -17,8 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingApprovalEntity::class,
         ActionExecutionEntity::class,
         ModelCallEntity::class,
+        MemoryEntity::class,
+        JobTraceEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(AgentTypeConverters::class)
@@ -30,6 +32,10 @@ abstract class AgentDatabase : RoomDatabase() {
     abstract fun modelCallDao(): ModelCallDao
 
     abstract fun approvalDao(): ApprovalDao
+
+    abstract fun memoryDao(): MemoryDao
+
+    abstract fun jobTraceDao(): JobTraceDao
 
     companion object {
         private const val DATABASE_NAME = "agent.db"
@@ -71,13 +77,54 @@ abstract class AgentDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `memories` (" +
+                        "`memory_id` TEXT NOT NULL, " +
+                        "`layer` TEXT NOT NULL, " +
+                        "`domain` TEXT NOT NULL, " +
+                        "`source` TEXT NOT NULL, " +
+                        "`content` TEXT NOT NULL, " +
+                        "`confidence` REAL NOT NULL, " +
+                        "`evidence_count` INTEGER NOT NULL, " +
+                        "`expires_at` INTEGER, " +
+                        "`sensitive` INTEGER NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`memory_id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_memories_layer` ON `memories` (`layer`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_memories_domain` ON `memories` (`domain`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `job_traces` (" +
+                        "`trace_id` TEXT NOT NULL, " +
+                        "`job_id` TEXT NOT NULL, " +
+                        "`step` INTEGER NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "`input_summary` TEXT NOT NULL, " +
+                        "`output_summary` TEXT NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`expires_at` INTEGER, " +
+                        "PRIMARY KEY(`trace_id`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_job_traces_job_id` ON `job_traces` (`job_id`)",
+                )
+            }
+        }
+
         fun getInstance(context: Context): AgentDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AgentDatabase::class.java,
                     DATABASE_NAME,
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
         }
     }

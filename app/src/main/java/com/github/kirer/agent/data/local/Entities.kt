@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.github.kirer.agent.domain.TaskStatus
+import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.model.ModelTier
 import com.github.kirer.agent.policy.DispatchState
 import com.github.kirer.agent.policy.ReconcileStatus
@@ -200,4 +201,50 @@ data class ModelCallEntity(
     val redacted: Boolean,
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
+)
+
+@Entity(
+    tableName = "memories",
+    indices = [Index(value = ["layer"]), Index(value = ["domain"])],
+)
+data class MemoryEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "memory_id")
+    val memoryId: String,
+    val layer: MemoryLayer,
+    val domain: String,
+    val source: String,
+    val content: String,
+    val confidence: Double,
+    @ColumnInfo(name = "evidence_count")
+    val evidenceCount: Int,
+    @ColumnInfo(name = "expires_at")
+    val expiresAt: Long? = null,
+    val sensitive: Boolean = false,
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long,
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "job_traces",
+    indices = [Index(value = ["job_id"])],
+)
+data class JobTraceEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "trace_id")
+    val traceId: String,
+    @ColumnInfo(name = "job_id")
+    val jobId: String,
+    val step: Int,
+    val kind: String,
+    @ColumnInfo(name = "input_summary")
+    val inputSummary: String,
+    @ColumnInfo(name = "output_summary")
+    val outputSummary: String,
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long,
+    @ColumnInfo(name = "expires_at")
+    val expiresAt: Long? = null,
 )

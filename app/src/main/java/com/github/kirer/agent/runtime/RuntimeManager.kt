@@ -1,6 +1,7 @@
 package com.github.kirer.agent.runtime
 
 import com.github.kirer.agent.data.AgentRepository
+import com.github.kirer.agent.data.local.JobTraceEntity
 import com.github.kirer.agent.data.local.ModelCallEntity
 import com.github.kirer.agent.domain.TaskBudget
 import com.github.kirer.agent.domain.TaskStatus
@@ -10,6 +11,7 @@ import com.github.kirer.agent.model.ModelTier
 import com.github.kirer.agent.model.PiiRedactionPolicy
 import com.github.kirer.agent.model.PiiRedactor
 import com.github.kirer.agent.model.TokenBudget
+import com.github.kirer.agent.scheduler.ResourceLockManager
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -18,21 +20,16 @@ import java.util.UUID
 class RuntimeManager(
     private val repository: AgentRepository,
     private val gateway: ModelGateway,
+    private val lockManager: ResourceLockManager = ResourceLockManager(),
 ) {
     private val mutex = Mutex()
 
     suspend fun startNewTask(goal: String): String? = mutex.withLock {
-        val active = repository.getActiveTask()
-        if (active != null) {
-            repository.appendAssistantMessage(
-                "当前已有活动任务：${active.title}。请继续该任务，或发送 /cancel。",
-            )
-            return@withLock null
-        }
+        repository.deleteExpiredJobTraces(System.currentTimeMillis())
         val jobId = UUID.randomUUID().toString()
         val title = goal.replace('\n', ' ').trim().take(24).ifBlank { "新任务" }
         repository.createTask(jobId, title, goal, TaskBudget())
-        runStep(jobId)
+        runStepWithLock(jobId)
         jobId
     }
 
@@ -41,7 +38,7 @@ class RuntimeManager(
         if (task.status != TaskStatus.CHECKPOINTED && task.status != TaskStatus.RECOVERING) {
             return@withLock false
         }
-        runStep(jobId)
+        runStepWithLock(jobId)
         true
     }
 
@@ -54,11 +51,34 @@ class RuntimeManager(
         cancelled
     }
 
+    suspend fun cancelTask(jobId: String): Boolean = mutex.withLock {
+        val task = repository.getTask(jobId) ?: return@withLock false
+        if (task.status.isTerminal) return@withLock false
+        val cancelled = repository.cancelTask(jobId)
+        if (cancelled) repository.appendAssistantMessage("已取消任务：${task.title}")
+        cancelled
+    }
+
     suspend fun recoverInterruptedTasks() = mutex.withLock {
         repository.getRunningTasks().forEach { task ->
             repository.updateTaskStatus(task.jobId, TaskStatus.RECOVERING)
             repository.appendEvent(task.jobId, "TASK_RECOVERING")
-            runStep(task.jobId)
+            runStepWithLock(task.jobId)
+        }
+    }
+
+    private suspend fun runStepWithLock(jobId: String) {
+        if (!lockManager.tryAcquire(jobId, ResourceLockManager.GUI_FOREGROUND)) {
+            val task = repository.getTask(jobId) ?: return
+            repository.updateTaskStatus(jobId, TaskStatus.WAITING_RESOURCE, "等待 GUI_FOREGROUND")
+            repository.appendEvent(jobId, "WAITING_RESOURCE")
+            repository.upsertTaskCard(jobId, task.title, TaskStatus.WAITING_RESOURCE, "等待 GUI_FOREGROUND", false)
+            return
+        }
+        try {
+            runStep(jobId)
+        } finally {
+            lockManager.release(jobId, ResourceLockManager.GUI_FOREGROUND)
         }
     }
 
@@ -125,6 +145,18 @@ class RuntimeManager(
 
         when (val evaluated = RuntimeResponsePolicy.evaluate(response.content)) {
             is RuntimePolicyResult.Rejected -> {
+                repository.appendJobTrace(
+                    JobTraceEntity(
+                        traceId = UUID.randomUUID().toString(),
+                        jobId = jobId,
+                        step = step,
+                        kind = "MODEL_RESPONSE",
+                        inputSummary = "prompt-redacted=${redaction.redacted}",
+                        outputSummary = "rejected=${evaluated.reason}",
+                        createdAt = System.currentTimeMillis(),
+                        expiresAt = System.currentTimeMillis() + TRACE_TTL_MILLIS,
+                    ),
+                )
                 repository.updateTaskStatus(jobId, TaskStatus.FAILED, "模型输出被策略拒绝：${evaluated.reason}")
                 repository.appendEvent(
                     jobId,
@@ -142,6 +174,18 @@ class RuntimeManager(
             }
 
             is RuntimePolicyResult.Accepted -> {
+                repository.appendJobTrace(
+                    JobTraceEntity(
+                        traceId = UUID.randomUUID().toString(),
+                        jobId = jobId,
+                        step = step,
+                        kind = "MODEL_RESPONSE",
+                        inputSummary = "prompt-redacted=${redaction.redacted}",
+                        outputSummary = "action=${evaluated.action}; summary=${evaluated.summary}",
+                        createdAt = System.currentTimeMillis(),
+                        expiresAt = System.currentTimeMillis() + TRACE_TTL_MILLIS,
+                    ),
+                )
                 when (evaluated.action) {
                     "CHECKPOINT" -> {
                         val nextStep = step + 1
@@ -175,5 +219,9 @@ class RuntimeManager(
                 }
             }
         }
+    }
+
+    companion object {
+        private const val TRACE_TTL_MILLIS = 24 * 60 * 60 * 1000L
     }
 }

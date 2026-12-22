@@ -3,7 +3,10 @@ package com.github.kirer.agent.dispatcher
 import android.content.Context
 import com.github.kirer.agent.BuildConfig
 import com.github.kirer.agent.data.AgentRepository
+import com.github.kirer.agent.data.SelectionOption
+import com.github.kirer.agent.data.local.MemoryEntity
 import com.github.kirer.agent.diagnostics.DoctorChecker
+import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.execution.AccessibilityDriver
 import com.github.kirer.agent.execution.ActionExpectation
 import com.github.kirer.agent.execution.CapabilityProbe
@@ -16,6 +19,7 @@ import com.github.kirer.agent.policy.ApprovalOutcome
 import com.github.kirer.agent.policy.ApprovalRequestOutcome
 import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.runtime.RuntimeManager
+import java.util.UUID
 
 sealed interface SessionAction {
     data class SubmitText(val text: String) : SessionAction
@@ -23,6 +27,7 @@ sealed interface SessionAction {
     data class ApproveAction(val approvalId: String) : SessionAction
     data class RejectAction(val approvalId: String) : SessionAction
     data class ResolveReconciliation(val actionId: String, val sent: Boolean) : SessionAction
+    data class SelectOption(val jobId: String) : SessionAction
 }
 
 class SessionActionDispatcher(
@@ -42,6 +47,7 @@ class SessionActionDispatcher(
             is SessionAction.ApproveAction -> handleApprove(action.approvalId)
             is SessionAction.RejectAction -> handleReject(action.approvalId)
             is SessionAction.ResolveReconciliation -> handleReconcile(action.actionId, action.sent)
+            is SessionAction.SelectOption -> handleSelectOption(action.jobId)
         }
     }
 
@@ -53,6 +59,10 @@ class SessionActionDispatcher(
             handleM4Probe()
             return
         }
+        if (text.equals("取消", ignoreCase = true) || text.equals("cancel", ignoreCase = true)) {
+            handleCancelIntent()
+            return
+        }
         if (text.startsWith("/")) {
             val command = SlashCommandParser.parse(text)
             if (command == null) {
@@ -61,6 +71,8 @@ class SessionActionDispatcher(
                 )
             } else if (command == SlashCommand.REPLY) {
                 handleReplyCommand(text)
+            } else if (command == SlashCommand.MEMORY) {
+                handleMemoryCommand(text)
             } else {
                 handleSlash(command)
             }
@@ -90,9 +102,7 @@ class SessionActionDispatcher(
             }
 
             SlashCommand.CANCEL -> {
-                if (!runtimeManager.cancelActiveTask()) {
-                    repository.appendControlCard("CANCEL", "取消任务", listOf("当前没有活动任务"))
-                }
+                handleCancelIntent()
             }
 
             SlashCommand.DOCTOR -> {
@@ -102,7 +112,7 @@ class SessionActionDispatcher(
             SlashCommand.NOTIFICATIONS -> handleNotificationsCommand()
             SlashCommand.APPROVALS -> placeholder("APPROVALS", "待审批", "暂无待审批。审批流在 M3 实现。")
             SlashCommand.SKILLS -> placeholder("SKILLS", "Skill", "Skill 引擎在 M6 实现。")
-            SlashCommand.MEMORY -> placeholder("MEMORY", "记忆", "记忆管理在 M5 实现。")
+            SlashCommand.MEMORY -> handleMemoryCommand("/memory")
             SlashCommand.PROFILES -> placeholder("PROFILES", "Profile", "Profile 管理在后续阶段实现。")
             SlashCommand.EXPORT -> placeholder("EXPORT", "诊断导出", "脱敏诊断包在 M6 实现。")
             SlashCommand.REPLY -> Unit
@@ -211,6 +221,83 @@ class SessionActionDispatcher(
     private suspend fun handleReconcile(actionId: String, sent: Boolean) {
         approvalManager.resolveReconciliation(actionId, sent)
         repository.appendAssistantMessage(if (sent) "已确认已发送。" else "已确认未发送，动作不会重放。")
+    }
+
+    private suspend fun handleCancelIntent() {
+        val active = repository.getActiveTasks()
+        when {
+            active.isEmpty() -> repository.appendControlCard("CANCEL", "取消任务", listOf("当前没有活动任务"))
+            active.size == 1 -> {
+                runtimeManager.cancelTask(active.first().jobId)
+            }
+            else -> {
+                repository.appendControlCard(
+                    "SELECTION_CARD",
+                    "请选择要取消的任务",
+                    listOf("有 ${active.size} 个活动任务，未执行任何操作。"),
+                    options = active.map { task -> SelectionOption("取消：${task.title}", task.jobId) },
+                )
+            }
+        }
+    }
+
+    private suspend fun handleSelectOption(jobId: String) {
+        if (!runtimeManager.cancelTask(jobId)) {
+            repository.appendAssistantMessage("选择的任务当前不能取消。")
+        }
+    }
+
+    private suspend fun handleMemoryCommand(raw: String) {
+        val args = raw.trim().removePrefix("/memory").trim()
+        when {
+            args.isEmpty() -> {
+                val memories = repository.getMemories()
+                val lines = if (memories.isEmpty()) {
+                    listOf("暂无记忆。用法：/memory add <内容> | /memory forget <记忆ID>")
+                } else {
+                    memories.map { memory ->
+                        "${memory.memoryId.take(8)} · ${memory.layer} · ${memory.domain} · ${memory.content}"
+                    }
+                }
+                repository.appendControlCard("MEMORY", "记忆", lines)
+            }
+
+            args.startsWith("add ", ignoreCase = true) -> {
+                val content = args.substring(4).trim()
+                if (content.isEmpty()) {
+                    repository.appendAssistantMessage("用法：/memory add <内容>")
+                } else {
+                    val now = System.currentTimeMillis()
+                    repository.upsertMemory(
+                        MemoryEntity(
+                            memoryId = UUID.randomUUID().toString(),
+                            layer = MemoryLayer.SEMANTIC,
+                            domain = "user",
+                            source = "user",
+                            content = content,
+                            confidence = 1.0,
+                            evidenceCount = 1,
+                            createdAt = now,
+                            updatedAt = now,
+                        ),
+                    )
+                    repository.appendControlCard("MEMORY", "记忆", listOf("已保存记忆：$content"))
+                }
+            }
+
+            args.startsWith("forget ", ignoreCase = true) -> {
+                val prefix = args.substring(7).trim()
+                val matches = repository.getMemories().filter { it.memoryId.startsWith(prefix) }
+                if (prefix.isNotEmpty() && matches.size == 1) {
+                    repository.deleteMemory(matches.first().memoryId)
+                    repository.appendAssistantMessage("已遗忘记忆：${matches.first().memoryId.take(8)}")
+                } else {
+                    repository.appendAssistantMessage("未找到唯一匹配的记忆，请先查看 /memory 确认 ID。")
+                }
+            }
+
+            else -> repository.appendAssistantMessage("用法：/memory | /memory add <内容> | /memory forget <记忆ID>")
+        }
     }
 
     private suspend fun placeholder(kind: String, title: String, line: String) {

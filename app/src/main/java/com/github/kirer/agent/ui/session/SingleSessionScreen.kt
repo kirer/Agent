@@ -94,6 +94,7 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
                         onApprove = viewModel::approve,
                         onReject = viewModel::reject,
                         onReconcile = viewModel::resolveReconciliation,
+                        onSelect = viewModel::selectOption,
                     )
                 }
             }
@@ -137,12 +138,13 @@ private fun SessionItemRow(
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
     onReconcile: (String, Boolean) -> Unit,
+    onSelect: (String) -> Unit,
 ) {
     when (item.type) {
         SessionItemType.USER_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), true)
         SessionItemType.ASSISTANT_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), false)
         SessionItemType.TASK_CARD -> TaskCard(item, onContinue)
-        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(item, onApprove, onReject, onReconcile)
+        SessionItemType.INLINE_CONTROL_CARD -> ControlCard(item, onApprove, onReject, onReconcile, onSelect)
     }
 }
 
@@ -210,6 +212,7 @@ private fun ControlCard(
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
     onReconcile: (String, Boolean) -> Unit,
+    onSelect: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
@@ -250,6 +253,14 @@ private fun ControlCard(
                         },
                     ) {
                         Text("打开目标 App")
+                    }
+                }
+
+                "SELECTION_CARD" -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    payload.options.forEach { option ->
+                        OutlinedButton(onClick = { onSelect(option.jobId) }) {
+                            Text(option.label)
+                        }
                     }
                 }
             }
