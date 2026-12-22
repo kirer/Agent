@@ -56,3 +56,6 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M15
 
 短期上下文与重试见 [验收](phases/M15-context/ACCEPTANCE.md)。
+
+## M16 浏览器
+[验收](phases/M16-browser/ACCEPTANCE.md)

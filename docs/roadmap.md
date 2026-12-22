@@ -173,3 +173,6 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M15 会话连续性
 
 见 [需求](phases/M15-context/REQUIREMENTS.md)。
+
+## M16 浏览器
+[需求](phases/M16-browser/REQUIREMENTS.md)

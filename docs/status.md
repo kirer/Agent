@@ -1,4 +1,7 @@
 # 当前状态
+M16 小米浏览器百度查询已在虚拟屏读取结果，见 [交接](phases/M16-browser/HANDOFF.md)。
+
+## M15 历史状态
 
 M15 会话连续性 55d8899 已通过真机问答追问和重试验证。[交接](phases/M15-context/HANDOFF.md)
 

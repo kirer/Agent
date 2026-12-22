@@ -68,3 +68,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T14:06:12Z	M14	统一会话与设置视觉，修复短任务服务竞态	用户界面需求及模拟器崩溃复现	docs/phases/M14-interface/ACCEPTANCE.md	partial
 2026-12-22T14:07:41Z	M14	显式 adjustResize	避免 MIUI 整窗平移与 IME 留白叠加	docs/phases/M14-interface/ACCEPTANCE.md	verified-main
 2026-12-22T14:18:16Z	M15	按原问题定位重试	追问丢失前文和重复运算	docs/phases/M15-context/ACCEPTANCE.md	verified-chat
+2026-12-22T14:25:34Z	M16	浏览器专用查询路径	未安装百度应用	docs/phases/M16-browser/ACCEPTANCE.md	partial
