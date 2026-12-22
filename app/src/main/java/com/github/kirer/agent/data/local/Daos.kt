@@ -123,6 +123,9 @@ interface ApprovalDao {
 
     @Query("SELECT COUNT(*) FROM action_executions")
     suspend fun countActions(): Int
+
+    @Query("SELECT * FROM pending_approvals ORDER BY expires_at ASC")
+    suspend fun getAllApprovals(): List<PendingApprovalEntity>
 }
 
 @Dao

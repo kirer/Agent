@@ -53,3 +53,5 @@ ts	phase	decision	why	evidence	result
 2026-12-22T18:17:00Z	生产化	RuntimeManager 去掉全局 Mutex，改为每 job 并发；两个任务模型调用重叠 1966ms	用户要求并行执行	docs/production-hardening/evidence/parallel-evidence.txt	verified
 2026-12-22T18:18:00Z	生产化	模拟短信 RemoteInput 测试写入本地文件 sms-remote-test，无真实发送	用户要求先短信验证 RemoteInput 输入	docs/production-hardening/evidence/sms-remoteinput.txt	verified
 2026-12-22T18:19:00Z	生产化	红果短剧和淘宝真机读树与视觉冒烟；只读浏览无付款发送	用户允许使用手机 App 真实测试	docs/production-hardening/evidence/realapps.txt	verified
+2026-12-22T18:30:00Z	生产化	MemoryCrypto 用 Keystore 加密 memory content；DB 密文，/memory 解密显示	剩余安全项：Keystore 记忆加密	docs/production-hardening/ACCEPTANCE-round2.md	verified
+2026-12-22T18:31:00Z	生产化	/approvals 改为真实 pending_approvals 列表；新增 continue/stop 控制词和安全红队单测	剩余平台项	docs/production-hardening/ACCEPTANCE-round2.md	verified

@@ -242,6 +242,9 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun countActions(): Int = approvalDao.countActions()
 
+    suspend fun getAllApprovals(): List<com.github.kirer.agent.data.local.PendingApprovalEntity> =
+        approvalDao.getAllApprovals()
+
     suspend fun cancelTask(jobId: String): Boolean {
         return database.withTransaction {
             val task = taskDao.getTask(jobId) ?: return@withTransaction false

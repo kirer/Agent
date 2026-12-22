@@ -8,6 +8,8 @@ import com.github.kirer.agent.data.local.MemoryEntity
 import com.github.kirer.agent.diagnostics.DoctorChecker
 import com.github.kirer.agent.diagnostics.RedactedBundleExporter
 import com.github.kirer.agent.domain.MemoryLayer
+import com.github.kirer.agent.domain.TaskStatus
+import com.github.kirer.agent.memory.MemoryCrypto
 import com.github.kirer.agent.execution.AccessibilityDriver
 import com.github.kirer.agent.execution.ActionExpectation
 import com.github.kirer.agent.execution.CapabilityProbe
@@ -83,8 +85,13 @@ class SessionActionDispatcher(
             }
             return
         }
-        if (text.equals("取消", ignoreCase = true) || text.equals("cancel", ignoreCase = true)) {
+        val lower = text.lowercase()
+        if (lower == "取消" || lower == "cancel" || lower == "停止" || lower == "stop") {
             handleCancelIntent()
+            return
+        }
+        if (lower == "继续" || lower == "continue") {
+            handleContinueIntent()
             return
         }
         if (text.startsWith("/")) {
@@ -138,7 +145,7 @@ class SessionActionDispatcher(
             }
 
             SlashCommand.NOTIFICATIONS -> handleNotificationsCommand()
-            SlashCommand.APPROVALS -> placeholder("APPROVALS", "待审批", "暂无待审批。审批流在 M3 实现。")
+            SlashCommand.APPROVALS -> handleApprovalsCommand()
             SlashCommand.SKILLS -> handleSkillCommand("/skills")
             SlashCommand.MEMORY -> handleMemoryCommand("/memory")
             SlashCommand.PROFILES -> placeholder("PROFILES", "Profile", "Profile 管理在后续阶段实现。")
@@ -269,6 +276,33 @@ class SessionActionDispatcher(
         }
     }
 
+    private suspend fun handleContinueIntent() {
+        val resumable = repository.getActiveTasks()
+            .filter { it.status == TaskStatus.CHECKPOINTED || it.status == TaskStatus.RECOVERING }
+        when {
+            resumable.isEmpty() -> repository.appendAssistantMessage("当前没有可继续的任务。")
+            resumable.size == 1 -> runtimeManager.continueTask(resumable.first().jobId)
+            else -> repository.appendControlCard(
+                "CONTINUE_HINT",
+                "有多个可继续任务",
+                listOf("请点击对应任务卡上的“继续任务”，或先用 /tasks 确认。"),
+            )
+        }
+    }
+
+    private suspend fun handleApprovalsCommand() {
+        val approvals = repository.getAllApprovals().filter { it.consumedAt == null }
+        if (approvals.isEmpty()) {
+            repository.appendControlCard("APPROVALS", "待审批", listOf("暂无待审批。"))
+        } else {
+            repository.appendControlCard(
+                "APPROVALS",
+                "待审批",
+                approvals.map { "${it.approvalId} · ${it.actionType} · ${it.packageName ?: "-"} · expiresAt=${it.expiresAt}" },
+            )
+        }
+    }
+
     private suspend fun handleSelectOption(jobId: String) {
         if (!runtimeManager.cancelTask(jobId)) {
             repository.appendAssistantMessage("选择的任务当前不能取消。")
@@ -284,7 +318,7 @@ class SessionActionDispatcher(
                     listOf("暂无记忆。用法：/memory add <内容> | /memory forget <记忆ID>")
                 } else {
                     memories.map { memory ->
-                        "${memory.memoryId.take(8)} · ${memory.layer} · ${memory.domain} · ${memory.content}"
+                        "${memory.memoryId.take(8)} · ${memory.layer} · ${memory.domain} · ${MemoryCrypto.decrypt(memory.content)}"
                     }
                 }
                 repository.appendControlCard("MEMORY", "记忆", lines)
@@ -302,9 +336,10 @@ class SessionActionDispatcher(
                             layer = MemoryLayer.SEMANTIC,
                             domain = "user",
                             source = "user",
-                            content = content,
+                            content = MemoryCrypto.encrypt(content),
                             confidence = 1.0,
                             evidenceCount = 1,
+                            sensitive = true,
                             createdAt = now,
                             updatedAt = now,
                         ),

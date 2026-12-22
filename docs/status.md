@@ -4,6 +4,8 @@
 
 生产化完善进行中：设置页、真实模型与视觉、模拟短信 RemoteInput、minSdk 24 兼容性、并行执行和真实 App 冒烟已完成；剩余安全与平台项见 docs/production-hardening/ACCEPTANCE.md。
 
+第二轮：Keystore 记忆加密、/approvals 列表、continue/stop 控制词和红队单测完成；Echo 接线、/profiles、前台服务/WorkManager 等待后续。
+
 M6 已完成，M0 到 M6 全部阶段交付完成。
 
 M6 实现提交：`381db62`。

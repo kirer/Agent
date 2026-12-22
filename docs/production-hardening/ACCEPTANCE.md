@@ -32,3 +32,5 @@
 - 旧版 Android 只做 lint/编译验证，无 Android 7-12 真机。
 - Echo 到 `PAUSED_BY_USER`、Keystore 记忆加密、`/doctor` 一键跳转返回刷新、前台服务/WorkManager、`/approvals`、`/profiles`、注入红队等仍待下一轮。
 - 未配置 Git remote，未配置发布签名（按用户要求）。
+
+第二轮进展见 [ACCEPTANCE-round2.md](ACCEPTANCE-round2.md)：Keystore 记忆加密、/approvals 列表和红队单测已完成；Echo 接线等仍待继续。

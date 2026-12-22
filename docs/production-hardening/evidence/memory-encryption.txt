@@ -1,0 +1,5 @@
+memory encryption device evidence
+- /memory add secretnote -> 已保存记忆：secretnote
+- memories row content prefix: enc:JLCr6WRUd84RJ5Jf:wy/xe7d9inot/K84UqhuomjBilV8cWxfFSQ= ; sensitive=1
+- /memory list -> cb56c033 · SEMANTIC · user · secretnote (decrypted display)
+- /approvals -> 待审批 · 暂无待审批。 (real pending_approvals list)
