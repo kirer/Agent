@@ -123,8 +123,10 @@ class RuntimeManager(
         }
         runningJobs[jobId] = job
         job.invokeOnCompletion {
-            runningJobs.remove(jobId, job)
-            foregroundChange?.invoke(runningJobs.isNotEmpty())
+            synchronized(this@RuntimeManager) {
+                runningJobs.remove(jobId, job)
+                foregroundChange?.invoke(runningJobs.isNotEmpty())
+            }
         }
         foregroundChange?.invoke(true)
         job.start()

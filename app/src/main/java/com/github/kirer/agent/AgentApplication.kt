@@ -34,7 +34,7 @@ class AppContainer(context: Context) {
         assistant = OrchestratorAgent(context.applicationContext, repository, settings, modelGateway),
         foregroundChange = { active ->
             if (active) AgentForegroundService.start(context.applicationContext)
-            else AgentForegroundService.stop(context.applicationContext)
+            else AgentForegroundService.stop()
         },
     )
     val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)
