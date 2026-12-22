@@ -5,7 +5,7 @@
 - 阶段：M6 完成，M0 到 M6 全部阶段交付完成。
 - 分支：`main`。
 - 下一阶段：无。
-- 最近实现提交：待 M6 首次提交后填写。
+- 最近实现提交：`381db62`，`feat: add M6 skill engine, diagnostics export and final acceptance`。
 
 ## 已完成并验证
 

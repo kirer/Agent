@@ -47,3 +47,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T10:35:00Z	M6	/skills demo 到 USER_APPROVAL，批准后 ACTIVE	SKILL_CARD 审批和设备闭环	docs/phases/M6-skill-diagnostics/evidence/m6-skill-card.png	verified
 2026-12-22T10:38:00Z	M6	/export 脱敏导出只含计数、状态、能力摘要	敏感文本扫描 hello/note1/task one/replyText 均不存在	docs/phases/M6-skill-diagnostics/evidence/export-latest.json	verified
 2026-12-22T10:40:00Z	M6	VirtualDisplay 生产路线保持冻结	M1 仅证明私有虚拟屏可创建	docs/decisions/ADR-0012-skill-diagnostics-boundaries.md	accepted
+2026-12-22T10:45:00Z	M6	M6 验收通过，M0 到 M6 全部阶段交付完成	31 项测试、Debug/Release 构建、skills 和 export 设备证据齐全	docs/final-acceptance.md	verified
