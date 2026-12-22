@@ -102,7 +102,8 @@ class OrchestratorAgent(
             (it.expiresAt ?: Long.MAX_VALUE) > System.currentTimeMillis() }.map { MemoryCrypto.decrypt(it.content) }
         val preferences = Recall.relevant(goal, prefs).joinToString("\n")
         val contextData = listOf(Conversation.describe(priorTurns), preferences).filter { it.isNotBlank() }.joinToString("\n")
-        val apps = VirtualSearch.targets(settings.allowedApps).keys
+        val apps = VirtualSearch.targets(settings.allowedApps).keys +
+            (if (BrowserSearch.available(context)) setOf(BrowserSearch.name) else emptySet())
         val checkpoint = repository.latestCheckpoint(jobId)?.takeIf { it.step == 20 }
         val plan = when {
             checkpoint != null -> {
@@ -159,7 +160,7 @@ class OrchestratorAgent(
 当用户明确要求新建或修改笔记、任务、日程且有匹配的 WRITE 工具时，单独返回一步 {"kind":"WRITE","title":"写入内容","input":"用户意图","tool":"真实ID","args":{}}，args 必须填入明确参数。不得推断目标账号或编造参数，不允许把数据发送给第三人。
 实时查询用 {"kind":"LOOKUP","title":"标题","input":"检索词","tool":"实际工具ID","args":{"字段":"参数"},"app":"回退应用名","after":[]}。优先 MCP，匹配时同时提供回退应用。无工具时省略tool及args，无应用时省略app。只使用用户授权的目的，不得把偏好或历史隐私放进查询。无法查询时blocked。不能用THINK假装联网。
 无 MCP 可完成的界面浏览，可用 {"kind":"SCREEN","title":"浏览","app":"应用名","input":"TAP:分类|DOWN|READ"}。用 | 分隔，最后 READ。仅允许 TAP:搜索/首页/详情/分类/下一页/视频/文章/路线/最新 等导航文字，FIND:搜索词 填入搜索框，WAIT:文字，DOWN，UP，READ。单纯搜索用 LOOKUP。不得访问敏感页面。
-可搜索应用：${apps.joinToString()}。可用工具（!必填）：${tools.joinToString("\n") { it.descriptor() }.take(3600)}"""
+用户指定浏览器百度搜索时，只用 LOOKUP，app 选「小米浏览器·百度」，input 只放原始搜索词。百度指百度独立应用。\n可搜索应用：${apps.joinToString()}。可用工具（!必填）：${tools.joinToString("\n") { it.descriptor() }.take(3600)}"""
                 var parsed: Plan? = null
                 for (attempt in 0..1) {
                     val prompt = if (attempt == 0) instructions else instructions +
@@ -265,11 +266,12 @@ class OrchestratorAgent(
         }
         currentCoroutineContext().ensureActive()
         if (step.app.isNotEmpty()) {
-            val pkg = VirtualSearch.targets(settings.allowedApps)[step.app] ?: return Outcome("应用授权已撤销", false)
+            val pkg = if (step.app == BrowserSearch.name) BrowserSearch.pkg else VirtualSearch.targets(settings.allowedApps)[step.app] ?: return Outcome("应用授权已撤销", false)
             if (!com.github.kirer.agent.accessibility.AgentAccessibilityService.connected)
                 return Outcome("请启用 Agent 无障碍服务。", false)
             if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission())
                 return Outcome("跨应用虚拟屏需要启动 Shizuku 并授权 Agent。", false)
+            if (step.app == BrowserSearch.name) return VirtualSearch.browser(context, step.input)
             val result = if (step.kind == "SCREEN") VirtualSearch.navigate(context, pkg, step.input)
                 else VirtualSearch.search(context, pkg, step.input)
             if (result != null) return Outcome("${step.app} · 页面摘录\n" + PiiRedactor.redact(result).text, true)

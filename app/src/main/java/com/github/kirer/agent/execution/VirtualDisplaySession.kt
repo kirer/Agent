@@ -1,5 +1,6 @@
 package com.github.kirer.agent.execution
 
+import com.github.kirer.agent.runtime.BrowserSearch
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
@@ -24,6 +25,7 @@ class VirtualDisplaySession(
     private val height: Int = 2400,
     private val captureFrames: Boolean = true,
     private val accessibleDisplay: Boolean = false,
+    private val disposable: Boolean = false,
 ) {
     private var display: VirtualDisplay? = null
     private var fixture: android.app.Presentation? = null
@@ -44,6 +46,10 @@ class VirtualDisplaySession(
             }
         }, Handler(Looper.getMainLooper()))
         val density = context.resources.displayMetrics.densityDpi
+        // Android's hidden VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL.
+        // Without it public display tasks migrate to the user's main display on release.
+        val destroyOnRemoval = if (disposable) 1 shl 8 else 0
+        @android.annotation.SuppressLint("WrongConstant")
         val virtualDisplay = manager.createVirtualDisplay(
             "AgentVirtualScreen",
             width,
@@ -52,11 +58,19 @@ class VirtualDisplaySession(
             imageReader.surface,
             if (accessibleDisplay)
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or destroyOnRemoval
             else 0,
         ) ?: error("createVirtualDisplay returned null")
         display = virtualDisplay
         virtualDisplay.display.displayId
+    }
+
+    fun launchBaidu(query: String): Result<Unit> = runCatching {
+        val id = requireNotNull(display).display.displayId
+        check(id > 0 && ShizukuBridge.hasPermission())
+        val result = ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
+            "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", BrowserSearch.url(query), "-p", BrowserSearch.pkg))
+        check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
     }
 
     fun launchPackage(packageName: String): Result<Unit> = runCatching {

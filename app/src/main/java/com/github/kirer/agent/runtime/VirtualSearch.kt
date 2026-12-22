@@ -20,6 +20,10 @@ object VirtualSearch {
         "网易云音乐" to "com.netease.cloudmusic", "美团" to "com.sankuai.meituan",
     )
 
+    suspend fun browser(context: Context, query: String) = lease.withLock {
+        BrowserSearch.search(context, query)
+    }
+
     fun targets(extra: Set<String>): Map<String, String> = apps + (if (com.github.kirer.agent.BuildConfig.DEBUG) mapOf("测试应用" to "com.github.kirer.agent") else emptyMap()) + extra.filter {
         it.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+")) &&
             !it.startsWith("com.android.") && it != "com.github.kirer.agent"

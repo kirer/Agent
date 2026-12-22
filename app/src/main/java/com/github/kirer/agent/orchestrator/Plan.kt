@@ -51,7 +51,7 @@ class Plan(val steps: List<Step>) {
                         require(step.args.getLong("at") > 0)
                     }
                     "SCREEN" -> {
-                        require(step.app in apps && step.tool.isBlank() && step.args.length() == 0)
+                        require(step.app != com.github.kirer.agent.runtime.BrowserSearch.name && step.app in apps && step.tool.isBlank() && step.args.length() == 0)
                         com.github.kirer.agent.runtime.ScreenRoute.parse(step.input)
                     }
                     "WRITE" -> {
