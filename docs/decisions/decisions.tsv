@@ -35,3 +35,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T09:53:00Z	M4	EchoWindowTracker 采用窗口、类型、时间三匹配	只把自身事件判为 Echo，其他事件判为用户介入	docs/phases/M4-accessibility-driver/ACCEPTANCE.md	verified
 2026-12-22T09:55:00Z	M4	规则包使用 SHA-256 内容摘要占位签名，stage 校验通过才 commit	不伪造真实加密签名，失败保持旧版本	docs/phases/M4-accessibility-driver/ACCEPTANCE.md	verified
 2026-12-22T09:57:00Z	M4	/m4probe 实测无障碍 Driver available=true root=true nodes=30	真机验证读树和文本核验	docs/phases/M4-accessibility-driver/evidence/ui-flow.txt	verified
+2026-12-22T10:00:00Z	M4	M4 验收通过，进入 M5 前交接	DRIVER 契约、Echo、规则包和真机读树证据已完成	docs/phases/M4-accessibility-driver/ACCEPTANCE.md	verified

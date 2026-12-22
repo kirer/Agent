@@ -5,7 +5,7 @@
 - 阶段：M4 完成。
 - 分支：`main`。
 - 下一阶段：M5 并发调度、上下文隔离与记忆。
-- 最近实现提交：待 M4 首次提交后填写。
+- 最近实现提交：`0b80e65`，`feat: add M4 accessibility driver and touch guard`。
 
 ## 已完成并验证
 
