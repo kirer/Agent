@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+**/build/
+.kotlin/
+
+# Android Studio and IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine configuration and secrets
+local.properties
+keystore.properties
+secrets.properties
+*.jks
+*.keystore
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local logs and scratch output
+*.log
+*.hprof

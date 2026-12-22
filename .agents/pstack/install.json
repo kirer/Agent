@@ -1,0 +1,8 @@
+{
+  "source": "https://github.com/michael-denyer/pstack-claude",
+  "commit": "1fab7c970e33b977a4abe2cf2a78b84038a29d9b",
+  "skillsPath": "plugins/pstack/skills",
+  "installedAt": "2026-12-22T16:24:15.6580502+08:00",
+  "scope": "project",
+  "skills": 69
+}

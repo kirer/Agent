@@ -1,0 +1,12 @@
+ts	phase	decision	why	evidence	result
+2026-12-22T08:30:00Z	M0	按 M0 到 M6 分阶段开发，先交付 M0	用户确认分阶段编排并要求每阶段有需求实现等文档	docs/roadmap.md	accepted
+2026-12-22T08:31:00Z	M0	使用当前小米 12 做设备验证	用户确认机型不重要，当前设备可用于验证	docs/status.md	accepted
+2026-12-22T08:32:00Z	M0	固定 Kotlin 2.2.21、AGP 8.13.0、Gradle 8.13、JDK 17	与现有缓存和 SDK 35 对齐，避免 alpha 构建工具	docs/decisions/ADR-0001-technology-stack.md	accepted
+2026-12-22T08:33:00Z	M0	采用 compileSdk 35、targetSdk 35、minSdk 33	目标 Android 15，同时让当前 Android 13 设备可验证	docs/decisions/ADR-0002-sdk-baseline.md	accepted
+2026-12-22T08:34:00Z	M0	初始只建单一 app 模块	核心闭环尚未实现，避免提前拆模块的成本	docs/decisions/ADR-0003-single-module.md	accepted
+2026-12-22T08:35:00Z	M0	提交可复现构建和协作文档，不提交密钥和机器路径	支持不同 agent 和不同电脑持续开发	docs/decisions/ADR-0004-reproducible-collaboration.md	accepted
+2026-12-22T08:36:00Z	M0	ModelGateway 使用假网关测试，真实端点可配置	当前只有 DSH 路由，不能假设 Android 可直接调用	docs/decisions/ADR-0005-model-gateway-boundary.md	accepted
+2026-12-22T08:40:00Z	M0	compileSdk 调整为 36，targetSdk 保持 35	activity 1.11.0 与 core 1.17.0 的 AAR 元数据要求 compileSdk 至少 36，本机已有 SDK 36	docs/decisions/ADR-0006-compile-sdk-36.md	accepted
+2026-12-22T08:45:00Z	M0	补充自适应图标和禁止云备份、设备迁移规则	lint 提示缺少应用图标和备份规则；隐私要求不备份本地数据	docs/phases/M0-engineering-baseline/IMPLEMENTATION.md	verified
+2026-12-22T08:46:00Z	M0	自适应图标保留在 mipmap-anydpi-v26 并接受 ObsoleteSdkInt 警告	移到 mipmap-anydpi 后 AAPT 找不到资源，回退后构建通过	docs/phases/M0-engineering-baseline/IMPLEMENTATION.md	accepted
+2026-12-22T08:48:00Z	M0	小米 12 安装时开启 USB安装 并确认系统提示	未开启时 adb install 返回 INSTALL_FAILED_USER_RESTRICTED，确认后返回 Success	docs/phases/M0-engineering-baseline/ACCEPTANCE.md	verified

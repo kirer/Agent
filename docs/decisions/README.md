@@ -1,0 +1,14 @@
+# 架构决策记录
+
+ADR 记录会影响多个阶段或跨机器复现的选择。编号只增不减，历史决定不重写。新决定取代旧决定时新增 ADR，并写明 `Supersedes`。
+
+| 编号 | 标题 | 状态 |
+| --- | --- | --- |
+| [ADR-0001](ADR-0001-technology-stack.md) | 技术与构建版本基线 | 已接受 |
+| [ADR-0002](ADR-0002-sdk-baseline.md) | Android SDK 基线 | 已接受 |
+| [ADR-0003](ADR-0003-single-module.md) | 初始使用单一 app 模块 | 已接受 |
+| [ADR-0004](ADR-0004-reproducible-collaboration.md) | 跨电脑复现与协作文档 | 已接受 |
+| [ADR-0005](ADR-0005-model-gateway-boundary.md) | 模型网关边界 | 已接受 |
+| [ADR-0006](ADR-0006-compile-sdk-36.md) | 编译 SDK 使用 36 | 已接受，取代 ADR-0002 的 compileSdk 部分 |
+
+运行决策日志在 [decisions.tsv](decisions.tsv)。

@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.sh text eol=lf
+*.jar binary
+*.png binary
+
+# User-provided source of truth: preserve the original bytes.
+方案.md -text

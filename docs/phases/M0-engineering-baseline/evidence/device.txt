@@ -1,0 +1,11 @@
+capturedAt=2026-12-22T16:48:04.5957042+08:00
+ro.product.manufacturer=Xiaomi
+ro.product.model=2201123C
+ro.product.device=cupid
+ro.build.version.release=13
+ro.build.version.sdk=33
+ro.build.version.incremental=V14.0.22.12.5.DEV
+ro.miui.ui.version.name=V140
+ro.miui.ui.version.code=14
+apkSha256=8eebaba4db2768b8e4e932042fcbdde8f4efcc051be54d95a19d42dc48b69e4f
+apkBytes=29109501
