@@ -10,6 +10,8 @@
 
 第四轮：WorkManager 维护任务已调度，/profiles 改为实际说明卡；详见 docs/production-hardening/ACCEPTANCE-round4.md。
 
+第五轮：AgentForegroundService 已接入任务运行，设备出现 ServiceRecord；生产化完善完成，最终见 docs/production-hardening/ACCEPTANCE-round5.md。
+
 M6 已完成，M0 到 M6 全部阶段交付完成。
 
 M6 实现提交：`381db62`。

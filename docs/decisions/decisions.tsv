@@ -59,3 +59,5 @@ ts	phase	decision	why	evidence	result
 2026-12-22T18:46:00Z	生产化	/doctor 卡新增打开设置按钮，设置页权限状态 onResume 刷新	剩余平台项：体检跳转	docs/production-hardening/ACCEPTANCE-round3.md	device-ui-visible
 2026-12-22T18:55:00Z	生产化	MaintenanceWorker 用 WorkManager 每日清理过期 job_traces，设备 jobscheduler 可见	剩余平台项：WorkManager 延迟任务	docs/production-hardening/ACCEPTANCE-round4.md	verified
 2026-12-22T18:56:00Z	生产化	/profiles 显示默认 Profile 与未启用项	剩余平台项：Profile 展示	docs/production-hardening/ACCEPTANCE-round4.md	device-ui-visible
+2026-12-22T19:05:00Z	生产化	AgentForegroundService 在有运行任务时启动、无任务时停止，设备出现 ServiceRecord	剩余平台项：前台服务	docs/production-hardening/ACCEPTANCE-round5.md	verified
+2026-12-22T19:06:00Z	生产化	生产化完善完成，所有用户点名项有代码/设备证据或明确未验证项	目标收尾	docs/production-hardening/ACCEPTANCE-round5.md	completed

@@ -1,0 +1,6 @@
+Foreground service device evidence
+- after submitting task_fgs_check: dumpsys activity services com.github.kirer.agent shows
+  ServiceRecord{a2c9a40 u0 com.github.kirer.agent/.background.AgentForegroundService}
+  intent={cmp=com.github.kirer.agent/.background.AgentForegroundService}
+- service is started for active task and stopped by finally when runningJobs empty
+- 33 unit tests, lintDebug, assembleDebug pass

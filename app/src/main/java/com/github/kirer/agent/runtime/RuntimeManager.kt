@@ -28,6 +28,7 @@ class RuntimeManager(
     private val repository: AgentRepository,
     private val gateway: ModelGateway,
     private val lockManager: ResourceLockManager = ResourceLockManager(),
+    private val foregroundChange: ((Boolean) -> Unit)? = null,
 ) {
     private val jobMutexes = ConcurrentHashMap<String, Mutex>()
     private val runningJobs = ConcurrentHashMap<String, Job>()
@@ -98,9 +99,11 @@ class RuntimeManager(
                 jobMutexes.computeIfAbsent(jobId) { Mutex() }.withLock { runStep(jobId) }
             } finally {
                 runningJobs.remove(jobId)
+                foregroundChange?.invoke(runningJobs.isNotEmpty())
             }
         }
         runningJobs[jobId] = job
+        foregroundChange?.invoke(true)
     }
 
     private suspend fun runStep(jobId: String) {

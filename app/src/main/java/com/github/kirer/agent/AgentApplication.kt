@@ -15,6 +15,7 @@ import com.github.kirer.agent.scheduler.ResourceLockManager
 import com.github.kirer.agent.skill.SkillStore
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.background.MaintenanceWorker
+import com.github.kirer.agent.background.AgentForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,7 +27,15 @@ class AppContainer(context: Context) {
     val settings: AppSettings = AppSettings(context.applicationContext)
     val modelGateway: ModelGateway = OpenAiCompatibleModelGateway(configProvider = { settings.modelConfig() })
     val resourceLockManager: ResourceLockManager = ResourceLockManager()
-    val runtimeManager: RuntimeManager = RuntimeManager(repository, modelGateway, resourceLockManager)
+    val runtimeManager: RuntimeManager = RuntimeManager(
+        repository,
+        modelGateway,
+        resourceLockManager,
+        foregroundChange = { active ->
+            if (active) AgentForegroundService.start(context.applicationContext)
+            else AgentForegroundService.stop(context.applicationContext)
+        },
+    )
     val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)
     val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
     val accessibilityDriver: AccessibilityDriver = AccessibilityDriver()
