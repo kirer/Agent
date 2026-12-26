@@ -73,9 +73,20 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 
 **虚拟屏派发通过。** 两轮启动前均无拼多多活动记录。`launchPackage("com.xunmeng.pinduoduo")` 经授权检查、Shizuku 和前后落屏检查均返回成功（Unit）。独立检查 `dumpsys activity activities`，00:28:51 与 00:29:05 两轮的 MainFrameActivity 分别仅在 Display #19（t709）和 #20（t710），主屏 #0 均无该活动。每轮 `stop()` 后均无 AgentVirtualScreen 或目标活动残留，主屏焦点为 MIUI 桌面。调试端口转发已移除。
 
+## T09 三档应用名单落地（2026-12-27）
+
+- 文件：`data/settings/AppSettings.kt`（`AppRule`/`AppRules`/`appRules` 持久化）、`execution/SafetyGuard.kt`（`confirmEach` 参数）、`execution/VirtualDisplaySession.kt`（VirtualDisplayAccess 读 rules）、`ui/settings/AppAccessPage.kt`（三档设置 + 放宽二次确认）、两个测试。
+- 内容：每个 App 可设 **不碰 / 每步确认 / 照常**；可对内置保护名单按包 `allowProtected`；`VirtualDisplayAccess` 把 `customDenied`/`allowProtected`/`confirmEach` 真正传进 `SafetyGuard`。
+- 验收：93 项单测（+4）0 失败，lintDebug、assembleDebug 通过。未真机验 UI。
+
+## T10 「每步确认」经会话审批卡（2026-12-27）
+
+- 文件：`execution/VirtualDisplaySession.kt`、`policy/ApprovalManager.kt`（`requestDisplayStep`）、`ui/session/{Progress,SessionViewModel,SingleSessionScreen}.kt`、`VirtualDisplayAccessTest.kt`。
+- 内容：`permitted()` 不再把 `REQUIRE_APPROVAL` 折叠成 false。设了「每步确认」的包：`permitted()` 走 `ApprovalManager.requestDisplayStep` 发审批卡，批准后单次放行并复核 displayId/target；新增 `waitingForStep` 状态。修前新增测试断言失败（复现），修后通过。
+- 验收：96 项单测（+3）0 失败。未真机验审批卡点击链路。
+
 ## 还不完成
 
 - 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
-- 所有改动**未提交**（用户首次确认时选择不 commit）。
 - 内置保护名单目前只有 `com.android.systemui`，其余需产品确认。
-- 尚未接入自定义禁用名单与「保护应用授权」的界面入口。
+- T09/T10 尚未真机验证（设置持久化、审批卡点击链路）。
