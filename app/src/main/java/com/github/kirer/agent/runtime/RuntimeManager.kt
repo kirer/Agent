@@ -120,10 +120,14 @@ class RuntimeManager(
             var startedSkill: SkillDefinition? = null
             val result = try {
                 runScreenTask(context::observeScreenOff, repository::transition, jobId) {
-                    withTimeoutOrNull(900000) {
-                        TaskIdleTimeout(android.os.SystemClock::elapsedRealtime).run {
-                            assistant.execute(jobId, task.goal, approved) { startedSkill = it }
+                    try {
+                        withTimeoutOrNull(900000) {
+                            TaskIdleTimeout(android.os.SystemClock::elapsedRealtime).run {
+                                assistant.execute(jobId, task.goal, approved) { startedSkill = it }
+                            }
                         }
+                    } finally {
+                        assistant.clearTaskConfig(jobId)
                     }
                 } ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
             } catch (_: BudgetReached) {

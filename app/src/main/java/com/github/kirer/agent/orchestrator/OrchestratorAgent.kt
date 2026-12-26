@@ -80,6 +80,9 @@ class OrchestratorAgent(
     // task uses it so a settings change mid-task cannot redirect approved data elsewhere.
     private val taskConfigs = java.util.concurrent.ConcurrentHashMap<String, com.github.kirer.agent.data.settings.ModelProviderConfig>()
 
+    /** Drop the per-task config snapshot once the task has finished. */
+    fun clearTaskConfig(jobId: String) { taskConfigs.remove(jobId) }
+
     private suspend fun completeWithBackoff(request: ModelRequest): ModelResponse {
         while (true) {
             try {
