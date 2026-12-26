@@ -12,6 +12,9 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val task = repository.getTask(job) ?: return Result.failure()
         if (task.status == com.github.kirer.agent.domain.TaskStatus.RUNNING) return Result.retry()
         if (task.status != com.github.kirer.agent.domain.TaskStatus.SUCCEEDED) return Result.success()
+        // A reminder subtask whose parent task was cancelled must not fire.
+        val parent = task.parentJobId?.let { repository.getTask(it) }
+        if (parent != null && parent.status == com.github.kirer.agent.domain.TaskStatus.CANCELLED) return Result.success()
         repository.deliverReminder(job, task.goal)
         return Result.success()
     }
