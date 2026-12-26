@@ -373,7 +373,11 @@ private fun ControlCard(
                 }
                 "PLAN", "APPROVAL_CARD" -> payload.approvalId?.let { approvalId ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onApprove(approvalId) }) { Text(if (payload.kind == "PLAN") "确认执行" else "批准并发送") }
+                        Button(onClick = { onApprove(approvalId) }) { Text(when {
+                            approvalId.startsWith("step:") -> "仅批准本步"
+                            payload.kind == "PLAN" -> "确认执行"
+                            else -> "批准并发送"
+                        }) }
                         OutlinedButton(onClick = { onReject(approvalId) }) { Text("拒绝") }
                     }
                 }

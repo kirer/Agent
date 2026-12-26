@@ -1,11 +1,16 @@
 package com.github.kirer.agent.policy
 
+import androidx.room.withTransaction
+import com.github.kirer.agent.data.local.AgentDatabase
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.data.local.ActionExecutionEntity
 import com.github.kirer.agent.data.local.PendingApprovalEntity
 import com.github.kirer.agent.notification.DispatchOutcome
 import com.github.kirer.agent.notification.NotificationCandidate
 import com.github.kirer.agent.notification.NotificationDriver
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -35,6 +40,55 @@ class ApprovalManager(
     private val repository: AgentRepository,
     private val notificationDriver: NotificationDriver,
 ) {
+    private val displayClicks = DisplayClicks()
+
+    internal fun decideDisplayStep(token: String, approved: Boolean, source: ApprovalSource) =
+        displayClicks.decide(token, approved, source)
+
+    internal suspend fun requestDisplayStep(
+        database: AgentDatabase, owner: String?, pkg: String, displayId: Int, label: String, detail: String,
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        val actionId = UUID.randomUUID().toString()
+        val jobId = owner ?: "probe-$actionId"
+        val fingerprint = ApprovalCanonicalizer.sha256("$jobId\n$displayId\n$actionId\n$detail")
+        val fields = mapOf("display" to displayId.toString(), "step" to label)
+        val type = PolicyEngine.ACTION_VIRTUAL_DISPLAY_CONTROL
+        val hash = ApprovalCanonicalizer.hash(CanonicalApprovalPayload(
+            pkg, type, fingerprint, fields, policyVersion = POLICY_VERSION,
+        ))
+        val approvalId = "step:${UUID.randomUUID()}:$hash"
+        val action = ActionExecutionEntity(
+            actionId = actionId, jobId = jobId, idempotencyKey = "step-$actionId",
+            riskLevel = RiskLevel.LOCAL_WRITE, actionType = type, dispatchState = DispatchState.PREPARED,
+            packageName = pkg, notificationKey = null, actionIndex = null,
+            canonicalFieldsJson = JSONObject(fields).toString(), approvalId = approvalId,
+            precheckFingerprint = fingerprint, reconcileStatus = ReconcileStatus.NONE,
+            resultDetail = null, createdAt = now, updatedAt = now,
+        )
+        val approval = PendingApprovalEntity(
+            approvalId = approvalId, jobId = jobId, actionId = actionId, packageName = pkg,
+            actionType = type, targetFingerprint = fingerprint, canonicalPayloadHash = hash,
+            policyVersion = POLICY_VERSION, expiresAt = now + APPROVAL_TTL_MILLIS,
+        )
+        repository.upsertAction(action)
+        repository.upsertApproval(approval)
+        val approved = displayClicks.await(approvalId, approval.expiresAt) {
+            repository.appendControlCard("APPROVAL_CARD", "每步确认", listOf(
+                pkg, "虚拟屏 $displayId", label, "仅本次有效，5 分钟后过期",
+            ), approvalId = approvalId, packageName = pkg)
+        }
+        // Claim and record the permission atomically so recovery never treats it as an unknown send.
+        return database.withTransaction {
+            if (!repository.claimApproval(approval, action, approved) || !approved) return@withTransaction false
+            repository.upsertAction(action.copy(
+                dispatchState = DispatchState.CONFIRMED, resultDetail = "已批准本次虚拟屏操作",
+                updatedAt = System.currentTimeMillis(),
+            ))
+            true
+        }
+    }
+
     suspend fun requestNotificationReply(
         candidate: NotificationCandidate,
         replyText: String,
@@ -117,6 +171,7 @@ class ApprovalManager(
         }
         val approval = repository.getApproval(approvalId)
             ?: return ApprovalOutcome.Rejected("审批不存在")
+        if (approval.actionType != PolicyEngine.ACTION_NOTIFICATION_REPLY) return ApprovalOutcome.Rejected("审批类型无效")
         val now = System.currentTimeMillis()
         if (approval.consumedAt != null) return ApprovalOutcome.Rejected("审批已使用")
         if (now > approval.expiresAt) return ApprovalOutcome.Rejected("审批已过期")
@@ -250,4 +305,23 @@ class ApprovalManager(
         const val POLICY_VERSION = 1
         const val APPROVAL_TTL_MILLIS = 5 * 60 * 1000L
     }
+}
+
+// Only the coroutine that prepared this exact card can resume. Process death drops the waiter.
+internal class DisplayClicks {
+    private val waiting = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
+
+    suspend fun await(token: String, expiresAt: Long, show: suspend () -> Unit): Boolean {
+        val click = CompletableDeferred<Boolean>()
+        check(waiting.putIfAbsent(token, click) == null)
+        return try {
+            show()
+            withTimeoutOrNull(expiresAt - System.currentTimeMillis()) { click.await() } == true
+        } finally {
+            waiting.remove(token)
+        }
+    }
+
+    fun decide(token: String, approved: Boolean, source: ApprovalSource): Boolean =
+        source == ApprovalSource.UI_CARD && waiting[token]?.complete(approved) == true
 }

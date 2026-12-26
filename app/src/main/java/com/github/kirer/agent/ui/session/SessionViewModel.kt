@@ -1,6 +1,7 @@
 package com.github.kirer.agent.ui.session
 
 import android.app.Application
+import com.github.kirer.agent.policy.ApprovalSource
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.kirer.agent.AgentApplication
@@ -58,11 +59,19 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun approve(approvalId: String) {
+        if (approvalId.startsWith("step:")) return decideStep(approvalId, true)
         runAction(SessionAction.ApproveAction(approvalId))
     }
 
     fun reject(approvalId: String) {
+        if (approvalId.startsWith("step:")) return decideStep(approvalId, false)
         runAction(SessionAction.RejectAction(approvalId))
+    }
+
+    private fun decideStep(approvalId: String, approved: Boolean) {
+        if (!container.approvalManager.decideDisplayStep(approvalId, approved, ApprovalSource.UI_CARD)) {
+            viewModelScope.launch { container.repository.appendAssistantMessage("本步审批已失效") }
+        }
     }
 
     fun resolveReconciliation(actionId: String, sent: Boolean) {

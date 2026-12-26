@@ -98,16 +98,37 @@ class VirtualDisplaySession(
         rules = { settings.appRules },
     )
 
-    fun permitted(): Boolean {
+    private fun eligible(): Boolean {
         val pkg = target ?: return false
         return if (pkg == context.packageName) com.github.kirer.agent.BuildConfig.DEBUG && !locked()
-        else access.permitted(pkg)
+        else access.permitted(pkg) in setOf(PolicyDecision.ALLOW, PolicyDecision.REQUIRE_APPROVAL)
+    }
+
+    suspend fun permitted(): Boolean {
+        val pkg = target ?: return false
+        if (pkg == context.packageName) return eligible()
+        val id = displayId
+        return access.authorize(pkg) {
+            approveStep(pkg, id, "读取当前屏幕并按任务执行至多一次点击、输入或滚动", "cycle")
+        } && id > 0 && displayId == id && target == pkg
+    }
+
+    internal val waitingForStep = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    private suspend fun approveStep(pkg: String, id: Int, label: String, detail: String): Boolean {
+        val container = (context.applicationContext as com.github.kirer.agent.AgentApplication).container
+        waitingForStep.value = true
+        return try {
+            container.approvalManager.requestDisplayStep(container.database, owner, pkg, id, label, detail)
+        } finally {
+            waitingForStep.value = false
+        }
     }
 
     @Synchronized
     fun ready() {
         if (owner != null) active.value = this
-        if (!permitted()) {
+        if (!eligible()) {
             stop()
             error("App permission revoked")
         }
@@ -130,7 +151,9 @@ class VirtualDisplaySession(
                 else listOf("swipe") + start + listOf(endX.coerceIn(0, width - 1).toString(),
                     endY.coerceIn(0, height - 1).toString(), duration.coerceIn(80, 2500).toString())
                 runCatching {
-                    access.dispatch(pkg) {
+                    val command = action.joinToString(" ")
+                    access.dispatch(pkg, { approveStep(pkg, id, "手势 $command", command) }) {
+                        check(displayId == id && target == pkg && active.value === this@VirtualDisplaySession && control.manual.value)
                         ShizukuBridge.runShellCommand(listOf("input", "touchscreen", "-d", id.toString()) + action)
                             .startsWith("exit=0 ")
                     }
@@ -192,13 +215,18 @@ class VirtualDisplaySession(
             .invoke(service, displayId, 2) // DISPLAY_IME_POLICY_HIDE
     }
 
-    fun launchWeb(target: String, browser: String): Result<Unit> = runCatching {
+    suspend fun launchWeb(target: String, browser: String): Result<Unit> = runCatching {
         val id = requireNotNull(display).display.displayId
         check(id > 0 && ShizukuBridge.hasPermission())
         this.target = browser
-        check(permitted())
+        check(eligible())
         DisplayGuard.checkPlacement(browser, id, false)
-        val result = access.dispatch(browser) {
+        val result = access.dispatch(browser, {
+            approveStep(browser, id, "打开网页（${android.net.Uri.parse(target).host}）", target).also { approved ->
+                if (approved) DisplayGuard.checkPlacement(browser, id, false)
+            }
+        }) {
+            check(displayId == id && this.target == browser)
             ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
                 "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", target, "-p", browser))
         }
@@ -206,13 +234,13 @@ class VirtualDisplaySession(
         DisplayGuard.checkPlacement(browser, id, true)
     }
 
-    fun launchPackage(packageName: String): Result<Unit> = runCatching {
+    suspend fun launchPackage(packageName: String): Result<Unit> = runCatching {
         target = packageName
-        check(permitted())
+        check(eligible())
         if (com.github.kirer.agent.BuildConfig.DEBUG && packageName == context.packageName && Build.VERSION.SDK_INT >= 26) {
             val screen = requireNotNull(display).display
             Handler(Looper.getMainLooper()).post {
-                if (screen.isValid && permitted()) {
+                if (screen.isValid && eligible()) {
                     val type = Class.forName(context.packageName + ".ScreenFixture")
                     val constructor = type.getConstructor(Context::class.java, android.view.Display::class.java)
                     fixture = (constructor.newInstance(context, screen) as android.app.Presentation).apply { show() }
@@ -235,7 +263,12 @@ class VirtualDisplaySession(
         val id = displayId
         check(id > 0 && ShizukuBridge.hasPermission())
         DisplayGuard.checkPlacement(packageName, id, false)
-        val result = access.dispatch(packageName) {
+        val result = access.dispatch(packageName, {
+            approveStep(packageName, id, "启动应用 $component", component).also { approved ->
+                if (approved) DisplayGuard.checkPlacement(packageName, id, false)
+            }
+        }) {
+            check(displayId == id && this.target == packageName)
             ShizukuBridge.runShellCommand(
                 listOf("am", "start", "-W", "--display", id.toString(),
                     "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),
@@ -289,7 +322,7 @@ internal class VirtualDisplayAccess(
     private val locked: () -> Boolean,
     private val rules: () -> AppRules = { AppRules() },
 ) {
-    fun permitted(pkg: String): Boolean {
+    fun permitted(pkg: String): PolicyDecision {
         val current = rules()
         val denied = if (pkg in allowedApps()) current.customDenied else current.customDenied + pkg
         return SafetyGuard(confirmEach = current.confirmEach).evaluate(
@@ -298,11 +331,18 @@ internal class VirtualDisplayAccess(
             packageName = pkg,
             customDenied = denied,
             allowProtected = pkg in current.allowProtected,
-        ).decision == PolicyDecision.ALLOW
+        ).decision
     }
 
-    fun <T> dispatch(pkg: String, action: () -> T): T {
-        check(permitted(pkg))
+    suspend fun authorize(pkg: String, approve: suspend () -> Boolean): Boolean =
+        when (permitted(pkg)) {
+            PolicyDecision.ALLOW -> true
+            PolicyDecision.REQUIRE_APPROVAL -> approve() && permitted(pkg) == PolicyDecision.REQUIRE_APPROVAL
+            else -> false
+        }
+
+    suspend fun <T> dispatch(pkg: String, approve: suspend () -> Boolean = { false }, action: () -> T): T {
+        check(authorize(pkg, approve))
         return action()
     }
 }

@@ -2,6 +2,11 @@ package com.github.kirer.agent.execution
 
 import com.github.kirer.agent.data.settings.AppRule
 import com.github.kirer.agent.data.settings.AppRules
+import com.github.kirer.agent.policy.ApprovalSource
+import com.github.kirer.agent.policy.DisplayClicks
+import com.github.kirer.agent.policy.PolicyDecision
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +38,11 @@ class VirtualDisplayAccessTest {
         assertFalse(dispatched(system))
     }
 
+    @Test fun confirmIsDistinctFromDenial() {
+        rules = rules.withRule(app, AppRule.CONFIRM)
+        assertEquals(PolicyDecision.REQUIRE_APPROVAL, access.permitted(app))
+    }
+
     @Test fun ordinaryGrantDoesNotCountAsStepApproval() {
         rules = rules.withRule(app, AppRule.CONFIRM)
         assertFalse(dispatched(app))
@@ -41,9 +51,42 @@ class VirtualDisplayAccessTest {
         assertTrue(dispatched(app))
     }
 
+    @Test fun onlyMatchingCardResumesOneStep() = runBlocking {
+        rules = rules.withRule(app, AppRule.CONFIRM)
+        val clicks = DisplayClicks()
+        val deadline = System.currentTimeMillis() + 5000
+        val card = ApprovalSource.UI_CARD
+        var sent = 0
+        access.dispatch(app, {
+            clicks.await("step:1:hash", deadline) {
+                assertFalse(clicks.decide("step:1:other", true, card))
+                assertFalse(clicks.decide("step:1:hash", true, ApprovalSource.MODEL))
+                assertTrue(clicks.decide("step:1:hash", true, card))
+                assertFalse(clicks.decide("step:1:hash", true, card))
+            }
+        }) { sent++ }
+        assertFalse(access.authorize(app) {
+            clicks.await("step:2:hash", deadline) {
+                assertFalse(clicks.decide("step:1:hash", true, card))
+                assertTrue(clicks.decide("step:2:hash", false, card))
+            }
+        })
+        assertEquals(1, sent)
+        assertFalse(clicks.await("expired", 0L) {})
+        assertFalse(clicks.decide("expired", true, card))
+    }
+
+    @Test fun approvalCannotOverrideChangesWhileWaiting() = runBlocking {
+        rules = rules.withRule(app, AppRule.CONFIRM)
+        assertFalse(access.authorize(app) { locked = true; true })
+        locked = false
+        assertFalse(access.authorize(app) { allowed.remove(app); true })
+        assertFalse(access.authorize(app) { error("revoked app must not prompt") })
+    }
+
     private fun dispatched(pkg: String): Boolean {
         var sent = false
-        runCatching { access.dispatch(pkg) { sent = true } }
+        runCatching { runBlocking { access.dispatch(pkg) { sent = true } } }
             .onFailure { if (it !is IllegalStateException) throw it }
         return sent
     }

@@ -72,6 +72,8 @@ internal fun ScreenControls(jobId: String, stop: (String) -> Unit) {
     val screen = live?.takeIf { it.owner == jobId } ?: return
     key(screen) {
         var open by remember(screen) { mutableStateOf(false) }
+        val waiting by screen.waitingForStep.collectAsStateWithLifecycle()
+        LaunchedEffect(waiting) { if (waiting) open = false }
         val help by screen.control.help.collectAsStateWithLifecycle()
         val manual by screen.control.manual.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
