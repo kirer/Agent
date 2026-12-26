@@ -91,3 +91,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M24 应用列表菜单
 
 见[验收](phases/M24-access-menu/ACCEPTANCE.md)。
+
+## M25 应用搜索与 dsh-Go 借鉴
+
+见[验收](phases/M25-app-search/ACCEPTANCE-dsh-go-borrow.md)、[交接](phases/M25-app-search/HANDOFF.md)与[分析](research/dsh-go-analysis.md)。
