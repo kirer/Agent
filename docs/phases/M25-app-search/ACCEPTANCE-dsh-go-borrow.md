@@ -216,3 +216,9 @@ Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug 
 ## T34 技能 failStreak 三次不灵自动停用（2026-12-27）
 
 - failStreak 之前从没被增加过。现技能执行计划带技能身份，任务结束回写 failStreak（与主任务终态同一 Room 事务）；连续三次失败 → SUSPENDED；成功/重新启用清零；暂停后禁止自动复用。137 项单测。
+
+## T35–T37 T34 codex-review 修复（2026-12-27）
+
+- **T35**（e4ae117）：超时/异常时 AssistantResult 无 plan → 技能失败漏计。执行开始时独立保留技能身份，异常结束仍计数。138 项单测。
+- **T36**（c32cd63）：direct 分支优先于 reuse 丢技能身份 → 内容一致时继承。139 项单测。
+- **T37**（c409e83）：旧检查点没有 skillId → 升级后跳过暂停检查。身份不明的旧检查点拒绝恢复。140 项单测。
