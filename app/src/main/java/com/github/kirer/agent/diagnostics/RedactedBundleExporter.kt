@@ -48,7 +48,7 @@ object RedactedBundleExporter {
             )
             .put("taskStatuses", JSONObject(statuses.toMap()))
             .put("capabilitySummary", JSONObject(capability))
-            .put("virtualDisplayDecision", "frozen: M1 createVirtualDisplay works on Android 13, production path disabled")
+            .put("virtualDisplayDecision", "used in production for search tasks; strict flags on API 35+ with ADD_TRUSTED_DISPLAY, otherwise compatibility flags without focus isolation")
             .put("redaction", "counts and status summaries only; no message text, reply text, tokens or credentials")
         val dir = File(context.filesDir, "exports").apply { mkdirs() }
         val file = File(dir, "agent-diagnostics-latest.json")
