@@ -74,6 +74,7 @@ object BrowserSearch {
                         pages = 0
                         stable = 0
                     }
+                    if (!screen.permitted()) return Outcome("浏览器授权已撤销。", false)
                     val root = AgentAccessibilityService.displayRoot(id, browser) ?: continue
                     error = "浏览器已启动，未读到足够的正文。"
                     val labels = mutableListOf<String>()

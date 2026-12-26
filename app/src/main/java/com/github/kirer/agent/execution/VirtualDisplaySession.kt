@@ -47,13 +47,33 @@ class VirtualDisplaySession(
     }
 
     val control = ScreenControl()
-    fun ready() { if (owner != null) active.value = this }
+    @Volatile private var target: String? = null
+    private val settings get() = (context.applicationContext as com.github.kirer.agent.AgentApplication).container.settings
+
+    fun permitted(): Boolean {
+        val pkg = target ?: return false
+        return if (pkg == context.packageName) com.github.kirer.agent.BuildConfig.DEBUG
+        else com.github.kirer.agent.runtime.AppAccess.eligible(pkg) && pkg in settings.allowedApps
+    }
+
+    @Synchronized
+    fun ready() {
+        if (owner != null) active.value = this
+        if (!permitted()) {
+            stop()
+            error("App permission revoked")
+        }
+    }
+
+    fun revoke(pkg: String) {
+        if (target == pkg) stop()
+    }
 
     suspend fun gesture(x: Int, y: Int, endX: Int, endY: Int, duration: Long): Boolean =
         control.send {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val id = displayId
-                if (id <= 0 || active.value !== this@VirtualDisplaySession || !ShizukuBridge.hasPermission())
+                if (!permitted() || id <= 0 || active.value !== this@VirtualDisplaySession || !ShizukuBridge.hasPermission())
                     return@withContext false
                 val start = listOf(x.coerceIn(0, width - 1).toString(), y.coerceIn(0, height - 1).toString())
                 val action = if (duration < 450 && kotlin.math.abs(x-endX) + kotlin.math.abs(y-endY) < 20)
@@ -106,7 +126,10 @@ class VirtualDisplaySession(
     fun launchWeb(target: String, browser: String): Result<Unit> = runCatching {
         val id = requireNotNull(display).display.displayId
         check(id > 0 && ShizukuBridge.hasPermission())
+        this.target = browser
+        check(permitted())
         DisplayGuard.checkPlacement(browser, id, false)
+        check(permitted())
         val result = ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
             "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", target, "-p", browser))
         check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
@@ -114,6 +137,8 @@ class VirtualDisplaySession(
     }
 
     fun launchPackage(packageName: String): Result<Unit> = runCatching {
+        target = packageName
+        check(permitted())
         if (com.github.kirer.agent.BuildConfig.DEBUG && packageName == context.packageName && Build.VERSION.SDK_INT >= 26) {
             val screen = requireNotNull(display).display
             Handler(Looper.getMainLooper()).post {
@@ -140,6 +165,7 @@ class VirtualDisplaySession(
         val id = displayId
         check(id > 0 && ShizukuBridge.hasPermission())
         DisplayGuard.checkPlacement(packageName, id, false)
+        check(permitted())
         val result = ShizukuBridge.runShellCommand(
             listOf("am", "start", "-W", "--display", id.toString(),
                 "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),

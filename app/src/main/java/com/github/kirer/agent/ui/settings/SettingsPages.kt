@@ -28,6 +28,7 @@ internal enum class Destination(val title: String, val icon: Symbol, val hint: S
     THEME("主题", Symbol.Skill, "选择会话和设置的外观，修改后即时生效。"),
     MODEL("模型服务", Symbol.Tool, "配置主 Agent 和子 Agent 使用的网关。密钥在本机加密保存。"),
     PERMISSIONS("权限管理", Symbol.Lock, "按需授权。虚拟屏画面和接管入口在运行中的任务详情里。"),
+    ACCESS("应用访问权限", Symbol.Lock, "仅控制虚拟屏操作"),
     SKILLS("Skills", Symbol.Tasks, "常用任务会沉淀成可复用的流程，已启用的技能可以停用。"),
     MCP("MCP 服务", Symbol.Tool, "连接可信工具。默认仅允许读取，写入需在会话中确认。"),
     MEMORY("记忆", Symbol.Memory, "偏好会用于回答，普通记忆只保存在本机供查询。"),

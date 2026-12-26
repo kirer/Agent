@@ -137,17 +137,23 @@ private fun SettingsScreen(onBack: () -> Unit) {
         focus.clearFocus()
         page = next
     }
-    BackHandler(page != null) { go(null) }
+    fun back() = when (page) {
+        null -> onBack()
+        Destination.ACCESS -> go(Destination.PERMISSIONS)
+        else -> go(null)
+    }
+    BackHandler(page != null) { back() }
     Atmosphere {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize().systemBarsPadding().imePadding()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                RoundAction(Symbol.Back, if (page == null) "返回会话" else "返回设置") {
-                    if (page == null) onBack() else go(null)
+                RoundAction(Symbol.Back, when (page) { null -> "返回会话"; Destination.ACCESS -> "返回权限管理"; else -> "返回设置" }) {
+                    back()
                 }
                 Text(page?.title ?: "设置", Modifier.align(Alignment.Center), fontWeight = FontWeight.SemiBold)
             }
             states.SaveableStateProvider(page?.name ?: "index") {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
+                if (page == Destination.ACCESS) AppAccessPage(settings)
+                else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val selected = page
                     if (selected != null) DetailHeading(selected)
@@ -185,7 +191,8 @@ private fun SettingsScreen(onBack: () -> Unit) {
                                 Toast.makeText(context, "预算已保存", Toast.LENGTH_SHORT).show()
                             }) { Text("保存预算") }
                         }
-                        Destination.PERMISSIONS -> PermissionSection(context)
+                        Destination.ACCESS -> Unit
+                        Destination.PERMISSIONS -> PermissionSection(context) { go(Destination.ACCESS) }
                         Destination.TEST -> if (com.github.kirer.agent.BuildConfig.DEBUG) Panel("模拟通知") {
                             Text("模拟短信通知只写入本地文件，不申请短信权限、不调用短信发送。", style = MaterialTheme.typography.bodySmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -213,7 +220,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun PermissionSection(context: Context) {
+private fun PermissionSection(context: Context, manage: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -235,7 +242,7 @@ private fun PermissionSection(context: Context) {
             openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
         }
     }
-    ScreenPermissions(context, refresh)
+    ScreenPermissions(context, refresh, manage)
     androidx.compose.runtime.key(refresh) {
         PermissionLink("通知监听", "识别可处理的通知和回复入口", listener) {
             openSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

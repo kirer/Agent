@@ -12,22 +12,9 @@ import kotlinx.coroutines.sync.withLock
 
 object VirtualSearch {
     private val lease = Mutex()
-    val apps = mapOf(
-        "淘宝" to "com.taobao.taobao", "京东" to "com.jingdong.app.mall",
-        "哔哩哔哩" to "tv.danmaku.bili", "知乎" to "com.zhihu.android",
-        "高德地图" to "com.autonavi.minimap", "百度地图" to "com.baidu.BaiduMap",
-        "小红书" to "com.xingin.xhs", "百度" to "com.baidu.searchbox",
-        "网易云音乐" to "com.netease.cloudmusic", "美团" to "com.sankuai.meituan",
-    )
-
     suspend fun browser(context: Context, jobId: String, query: String, web: Boolean) = lease.withLock {
         BrowserSearch.search(context, jobId, query, web)
     }
-
-    fun targets(extra: Set<String>): Map<String, String> = apps + (if (com.github.kirer.agent.BuildConfig.DEBUG) mapOf("测试应用" to "com.github.kirer.agent") else emptyMap()) + extra.filter {
-        it.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+")) &&
-            !it.startsWith("com.android.") && it != "com.github.kirer.agent"
-    }.associateWith { it }
 
     suspend fun navigate(context: Context, jobId: String, pkg: String, route: String): String? = lease.withLock {
         val actions = ScreenRoute.parse(route)
@@ -45,6 +32,7 @@ object VirtualSearch {
                     delay(if (attempt == 0) 600 else 300)
                     screen.control.begin()
                     try {
+                        if (!screen.permitted()) error("App permission revoked")
                         val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                         val nodes = mutableListOf<Node>()
                         fun visit(n: Node, depth: Int) {
@@ -128,6 +116,7 @@ object VirtualSearch {
                             submitted = false
                             lastAction = 0L
                         }
+                        if (!screen.permitted()) error("App permission revoked")
                         val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                         val nodes = mutableListOf<Node>()
                         fun visit(n: Node, depth: Int) {
