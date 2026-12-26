@@ -5,12 +5,19 @@ import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.ShizukuBridge
+import com.github.kirer.agent.notification.AgentNotificationListenerService
 
 data class DoctorReport(val lines: List<String>)
 
 object DoctorChecker {
+    internal fun notificationStatus(granted: Boolean, connected: Boolean): String = when {
+        !granted -> "未授权"
+        !connected -> "已授权未连接"
+        else -> "已连接"
+    }
+
     fun check(context: Context): DoctorReport {
-        val listener = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+        val listenerGranted = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
         val connected = AgentAccessibilityService.connected
         val granted = ShizukuBridge.hasPermission()
         val bridge = when {
@@ -27,7 +34,7 @@ object DoctorChecker {
         return DoctorReport(listOf(
             "${Build.MODEL}  ·  Android ${Build.VERSION.RELEASE}",
             "Agent 无障碍  ·  ${if (connected) "已连接" else "未连接"}",
-            "通知监听  ·  ${if (listener) "已授权" else "未授权"}",
+            "通知监听  ·  ${notificationStatus(listenerGranted, AgentNotificationListenerService.connected)}",
             "Shizuku  ·  $bridge",
             "虚拟屏  ·  $display",
         ))
