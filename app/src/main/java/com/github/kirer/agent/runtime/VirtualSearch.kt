@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
+import com.github.kirer.agent.execution.SecureWindow
 import kotlinx.coroutines.*
 import com.github.kirer.agent.orchestrator.Outcome
 import kotlinx.coroutines.sync.Mutex
@@ -35,15 +36,20 @@ object VirtualSearch {
                     screen.control.begin()
                     try {
                         if (!screen.permitted()) error("App permission revoked")
+                        if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
                         val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                         val nodes = mutableListOf<Node>()
+                        var password = false
                         fun visit(n: Node, depth: Int) {
-                            if (n.isPassword) error("protected screen")
+                            if (n.isPassword) { password = true; return }
                             if (depth > 18 || nodes.size >= 400 || !n.isVisibleToUser) return
                             nodes += n
                             for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, depth + 1) }
                         }
                         visit(root, 0)
+                        val visible = nodes.flatMap { listOfNotNull(it.text?.toString(), it.contentDescription?.toString()) }
+                        if (screen.control.awaitTakeover(visible)) continue
+                        if (password) error("protected screen")
                         fun label(n: Node) = (n.text ?: n.contentDescription)?.toString()?.trim().orEmpty()
                         val labels = nodes.map(::label).filter { it.isNotBlank() }.distinct()
                         if (!ScreenRoute.safe(labels)) return null
@@ -125,6 +131,7 @@ object VirtualSearch {
                         submitted = false
                     }
                     if (!screen.permitted()) return Outcome("应用授权已撤销。", false)
+                    if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
                     val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                     val nodes = mutableListOf<Node>()
                     var budget = 850
@@ -139,6 +146,7 @@ object VirtualSearch {
                     visit(root, 0)
                     fun labels(n: Node) = listOfNotNull(n.text, n.contentDescription).map { it.toString().trim() }.filter { it.isNotBlank() }
                     val texts = nodes.filterNot { it.isPassword }.flatMap(::labels).distinct()
+                    if (screen.control.awaitTakeover(texts)) continue
                     val edits = nodes.filter { it.isEditable && it.isEnabled && !it.isPassword }
                     val edit = edits.firstOrNull { it.hintText?.contains("搜") == true || it.viewIdResourceName?.contains("search",true) == true ||
                         it.text?.toString() == query } ?: edits.singleOrNull()?.takeIf { opened || "搜索" in texts }
@@ -149,10 +157,8 @@ object VirtualSearch {
                     if (blocked) {
                         if (++blockedFrames >= 5) {
                             pause = when {
-                                texts.any { "验证码" in it || "安全验证" in it } -> "应用需要本人验证"
-                                texts.any { "登录" in it } -> "应用提示登录"
+                                texts.any { "安全验证" in it } -> "应用需要本人验证"
                                 texts.any { "授权" in it } -> "应用提示授权"
-                                texts.any { "支付" in it || "付款" in it } -> "应用显示支付提示"
                                 else -> "应用显示敏感提示"
                             }
                         }

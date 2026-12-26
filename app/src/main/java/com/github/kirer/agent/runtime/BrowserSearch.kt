@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
+import com.github.kirer.agent.execution.SecureWindow
 import com.github.kirer.agent.orchestrator.Outcome
 import com.github.kirer.agent.model.PiiRedactor
 import kotlinx.coroutines.delay
@@ -76,9 +77,11 @@ object BrowserSearch {
                         stable = 0
                     }
                     if (!screen.permitted()) return Outcome("浏览器授权已撤销。", false)
+                    if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
                     val root = AgentAccessibilityService.displayRoot(id, browser) ?: continue
                     error = "浏览器已启动，未读到足够的正文。"
                     val labels = mutableListOf<String>()
+                    val visible = mutableListOf<String>()
                     var scroll: AccessibilityNodeInfo? = null
                     var remaining = 900
                     var sensitive = false
@@ -88,9 +91,11 @@ object BrowserSearch {
                         if (node.isPassword || node.isEditable) return
                         val page = inside || node.className?.toString()?.endsWith("WebView") == true
                         if (node.isVisibleToUser) {
+                            node.text?.let { visible.add(it.toString()) }
+                            node.contentDescription?.let { visible.add(it.toString()) }
                             val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
-                            if (text.contains("验证码") || text.contains("安全验证") || text.contains("隐私政策") ||
-                                text.contains("Access Denied", true) || text.contains("登录后")) allowStatic = false
+                            if (text.contains("安全验证") || text.contains("隐私政策") ||
+                                text.contains("Access Denied", true)) allowStatic = false
                             if (page && text.isNotBlank()) labels.add(text)
                             if (page && node.isScrollable && scroll == null) scroll = node
                             if (!page && text.contains("隐私政策")) error = "请先手动完成浏览器首次设置。"
@@ -101,7 +106,8 @@ object BrowserSearch {
                         }
                     }
                     visit(root, 0, false)
-                    if (sensitive || labels.any { it.contains("安全验证") || it.contains("验证码") })
+                    if (screen.control.awaitTakeover(visible)) continue
+                    if (sensitive || labels.any { it.contains("安全验证") })
                         return Outcome("网页含敏感表单或安全验证，已停止提取。", false)
                     val current = WebPage.clean(labels)
                     if (current.isEmpty()) continue

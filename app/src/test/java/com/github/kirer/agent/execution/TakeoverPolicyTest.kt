@@ -1,10 +1,67 @@
 package com.github.kirer.agent.execution
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TakeoverPolicyTest {
+    @Test fun sensitiveFramesWaitForHandBackAndMustBeDiscarded() = runBlocking {
+        val control = ScreenControl()
+        for (labels in listOf(listOf("Login"), listOf("请输入验证码"), listOf("确认支付"), emptyList())) {
+            control.begin()
+            try {
+                val discard = async(start = CoroutineStart.UNDISPATCHED) {
+                    control.awaitTakeover(labels, secureWindow = labels.isEmpty())
+                }
+                assertTrue(control.manual.value)
+                assertTrue(control.help.value.isNotBlank())
+                assertFalse(discard.isCompleted)
+                control.handBack()
+                assertTrue(discard.await())
+                assertFalse(control.manual.value)
+            } finally { control.end() }
+        }
+        assertEquals(4, control.generation)
+        assertFalse(control.awaitTakeover(listOf("普通消息")))
+    }
+
+    @Test fun closingDuringAutomaticTakeoverReleasesTheWaitingCycle() = runBlocking {
+        val control = ScreenControl()
+        val cycle = async(start = CoroutineStart.UNDISPATCHED) {
+            control.begin()
+            try { control.awaitTakeover(listOf("Login")) } finally { control.end() }
+        }
+        assertTrue(control.manual.value)
+        control.close()
+        assertTrue(cycle.await())
+        assertFalse(control.manual.value)
+        assertFalse(control.send { true })
+    }
+
+    @Test fun secureFlagMustBelongToVisibleWindowOnTargetDisplay() {
+        val snapshot = """
+            mDisplayId=0 rootTaskId=1
+              fl=SECURE
+            isVisible=true
+            mDisplayId=12 rootTaskId=2
+              fl=NOT_FOCUSABLE SECURE HARDWARE_ACCELERATED
+            isVisible=false
+            mDisplayId=12 rootTaskId=3
+              fl=NOT_SECURE
+            isVisible=true
+            mDisplayId=123 rootTaskId=4
+              fl=SECURE
+            isVisible=true
+        """.trimIndent()
+        assertFalse(SecureWindow.visible(snapshot, 12))
+        assertTrue(SecureWindow.visible(snapshot, 123))
+        assertTrue(SecureWindow.visible(snapshot.replace("isVisible=false", "isVisible=true"), 12))
+    }
+
     @Test
     fun secureWindowAndSensitiveTextRequireTakeover() {
         assertEquals(TakeoverReason.FLAG_SECURE, TakeoverDecider.decide(emptyList(), secureWindow = true))

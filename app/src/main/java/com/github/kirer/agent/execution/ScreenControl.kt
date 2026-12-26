@@ -1,6 +1,7 @@
 package com.github.kirer.agent.execution
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -23,13 +24,30 @@ class ScreenControl {
         }
     }
 
+    // Called inside begin/end. Keep the cycle lock until the caller discards this frame.
+    internal suspend fun awaitTakeover(texts: List<String>, secureWindow: Boolean = false): Boolean {
+        val reason = TakeoverDecider.decide(texts, secureWindow) ?: return false
+        synchronized(this) {
+            if (closed) throw kotlinx.coroutines.CancellationException("Display closed")
+            help.value = when (reason) {
+                TakeoverReason.FLAG_SECURE -> "受保护窗口，请手动处理"
+                TakeoverReason.LOGIN -> "应用提示登录"
+                TakeoverReason.OTP, TakeoverReason.CAPTCHA -> "应用需要本人验证"
+                TakeoverReason.PAYMENT -> "应用显示支付提示"
+            }
+            manual.value = true
+        }
+        manual.first { !it }
+        return true
+    }
+
     suspend fun handBack() = input.withLock {
         synchronized(this) {
             if (manual.value) {
                 help.value = ""
                 generation++
                 manual.value = false
-                gate.unlock(user)
+                if (gate.holdsLock(user)) gate.unlock(user)
             }
         }
     }
@@ -50,7 +68,7 @@ class ScreenControl {
         help.value = ""
         if (manual.value) {
             manual.value = false
-            gate.unlock(user)
+            if (gate.holdsLock(user)) gate.unlock(user)
         }
     }
 }

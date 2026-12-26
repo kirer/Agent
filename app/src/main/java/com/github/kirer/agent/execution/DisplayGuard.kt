@@ -32,3 +32,33 @@ internal object DisplayGuard {
         check(result.startsWith("exit=0 ") && allows(result.removePrefix("exit=0 "), pkg, id, launched))
     }
 }
+
+internal object SecureWindow {
+    // Only request window metadata. A protected surface may have no accessibility root.
+    fun onDisplay(id: Int): Boolean {
+        if (!ShizukuBridge.hasPermission()) return false
+        val output = ShizukuBridge.runShellCommand(listOf("sh", "-c",
+            """dumpsys window windows | grep -E '^ +(mDisplayId=|fl=|isVisible=)'"""))
+        check(output.startsWith("exit=0 "))
+        return visible(output.removePrefix("exit=0 "), id)
+    }
+
+    fun visible(snapshot: String, id: Int): Boolean {
+        var target = false
+        var secure = false
+        for (raw in snapshot.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("mDisplayId=") -> {
+                    target = line.substringBefore(' ') == "mDisplayId=$id"
+                    secure = false
+                }
+                target && line.startsWith("fl=") -> secure = line.drop(3).split(' ').any {
+                    it == "SECURE" || it == "FLAG_SECURE"
+                }
+                target && secure && line == "isVisible=true" -> return true
+            }
+        }
+        return false
+    }
+}
