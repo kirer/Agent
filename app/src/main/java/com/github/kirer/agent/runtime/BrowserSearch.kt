@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.execution.SecureWindow
+import com.github.kirer.agent.execution.StepInvalid
 import com.github.kirer.agent.orchestrator.Outcome
 import com.github.kirer.agent.model.PiiRedactor
 import kotlinx.coroutines.delay
@@ -76,7 +77,7 @@ object BrowserSearch {
                         pages = 0
                         stable = 0
                     }
-                    if (!screen.permitted()) return Outcome("浏览器授权已撤销。", false)
+                    if (!screen.permitRead()) return Outcome("浏览器授权已撤销。", false)
                     if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
                     val root = AgentAccessibilityService.displayRoot(id, browser) ?: continue
                     error = "浏览器已启动，未读到足够的正文。"
@@ -116,7 +117,7 @@ object BrowserSearch {
                     val rows = collected.toList()
                     val body = if (web || generation > 0) WebPage.article(rows) else results(rows, query)
                     if (body == null) continue
-                    if (pages < 3 && body.length < 2400 && scroll?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true) {
+                    if (pages < 3 && body.length < 2400 && scroll?.let { screen.perform(root, it, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) } == true) {
                         recordTaskActivity()
                         pages++
                         stable = 0
@@ -134,6 +135,8 @@ object BrowserSearch {
                 }
                 return Outcome(error, false)
             } finally { screen.control.end() }
+        } catch (_: StepInvalid) {
+            return Outcome("操作未获批准或目标已变化，已停止。", false)
         } finally { screen.stop() }
     }
 }

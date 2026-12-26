@@ -1,5 +1,6 @@
 package com.github.kirer.agent.execution
 
+import android.view.accessibility.AccessibilityNodeInfo as Node
 import com.github.kirer.agent.data.settings.AppRule
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.ApprovalSource
@@ -82,6 +83,39 @@ class VirtualDisplayAccessTest {
         locked = false
         assertFalse(access.authorize(app) { allowed.remove(app); true })
         assertFalse(access.authorize(app) { error("revoked app must not prompt") })
+    }
+
+    @Test fun changedControlMustNotDispatch() = runBlocking {
+        rules = rules.withRule(app, AppRule.CONFIRM)
+        val step = DisplayStep(Node.ACTION_CLICK, "search", "window1", null)
+        for (replacement in listOf(null, step.copy(control = "delete"), step.copy(fingerprint = "window2"),
+            step.copy(action = Node.ACTION_SCROLL_FORWARD), step.copy(input = "other"))) {
+            var current: DisplayStep? = step
+            var sent = false
+            val result = runCatching {
+                step.dispatch({ access.authorize(app) { current = replacement; true } }, { current }) { _, _ ->
+                    sent = true
+                    true
+                }
+            }
+            assertTrue(result.exceptionOrNull() is StepInvalid)
+            assertFalse(sent)
+        }
+    }
+
+    @Test fun exactActionAndInputAreBoundWithoutStoringText() = runBlocking {
+        val step = DisplayStep(Node.ACTION_SET_TEXT, "search", "field1", "private query")
+        assertFalse(step.label.contains("private query"))
+        assertFalse(step.detail.contains("private query"))
+        assertTrue(step.detail != step.copy(input = "private  query").detail)
+        assertTrue(step.detail != step.copy(fingerprint = "field2").detail)
+        assertTrue(step.detail != step.copy(action = Node.ACTION_CLICK).detail)
+        assertTrue(step.dispatch({ it == step }, { step }) { action, input ->
+            action == Node.ACTION_SET_TEXT && input == "private query"
+        })
+        assertTrue(runCatching {
+            step.dispatch({ false }, { step }) { _, _ -> error("denied") }
+        }.exceptionOrNull() is StepInvalid)
     }
 
     private fun dispatched(pkg: String): Boolean {

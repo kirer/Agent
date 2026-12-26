@@ -2,11 +2,11 @@ package com.github.kirer.agent.runtime
 
 import android.content.Context
 import android.os.Build
-import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.execution.SecureWindow
+import com.github.kirer.agent.execution.StepInvalid
 import kotlinx.coroutines.*
 import com.github.kirer.agent.orchestrator.Outcome
 
@@ -31,7 +31,7 @@ object VirtualSearch {
                     delay(if (attempt == 0) 600 else 300)
                     screen.control.begin()
                     try {
-                        if (!screen.permitted()) error("App permission revoked")
+                        if (!screen.permitRead()) error("App permission revoked")
                         if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
                         val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                         val nodes = mutableListOf<Node>()
@@ -59,10 +59,7 @@ object VirtualSearch {
                                 val edit = nodes.singleOrNull { it.isEnabled && it.isEditable &&
                                     (it.hintText?.contains("搜") == true || it.hintText?.contains("search", true) == true ||
                                     it.viewIdResourceName?.contains("search", true) == true) } ?: continue
-                                if (!edit.refresh() || edit.isPassword) return null
-                                if (!edit.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
-                                    putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, arg)
-                                })) return null
+                                if (!screen.perform(root, edit, Node.ACTION_SET_TEXT, arg)) return null
                                 delay(250)
                                 if (!edit.refresh() || edit.text?.toString() != arg) return null
                                 done = true
@@ -70,12 +67,12 @@ object VirtualSearch {
                             action.startsWith("TAP:") -> {
                                 val match = nodes.singleOrNull { it.isEnabled && it.isClickable &&
                                     label(it).equals(arg, true) && it.packageName?.toString() == pkg } ?: continue
-                                if (!match.refresh() || !label(match).equals(arg, true) || !match.performAction(Node.ACTION_CLICK)) return null
+                                if (!screen.perform(root, match, Node.ACTION_CLICK)) return null
                                 done = true
                             }
                             else -> {
                                 val view = nodes.firstOrNull { it.isScrollable } ?: continue
-                                if (!view.performAction(if (action == "DOWN") Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD)) return null
+                                if (!screen.perform(root, view, if (action == "DOWN") Node.ACTION_SCROLL_FORWARD else Node.ACTION_SCROLL_BACKWARD)) return null
                                 done = true
                             }
                         }
@@ -86,6 +83,8 @@ object VirtualSearch {
                 recordTaskActivity()
             }
             null
+        } catch (_: StepInvalid) {
+            return null
         } finally {
             screen.stop()
         }
@@ -126,7 +125,7 @@ object VirtualSearch {
                         opened = false
                         submitted = false
                     }
-                    if (!screen.permitted()) return Outcome("应用授权已撤销。", false)
+                    if (!screen.permitRead()) return Outcome("应用授权已撤销。", false)
                     if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
                     val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                     val nodes = mutableListOf<Node>()
@@ -169,11 +168,11 @@ object VirtualSearch {
                     if (AgentAccessibilityService.displayRoot(id, pkg)?.windowId != root.windowId) continue
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastAction < 900) continue
-                    fun click(node: Node): Boolean {
+                    suspend fun click(node: Node): Boolean {
                         var item = node
                         repeat(4) {
                             if (!item.isEnabled || item.packageName?.toString() != pkg) return false
-                            if (item.isClickable) return item.refresh() && item.performAction(Node.ACTION_CLICK)
+                            if (item.isClickable) return screen.perform(root, item, Node.ACTION_CLICK, anchor = node, field = edit)
                             item = item.parent ?: return false
                         }
                         return false
@@ -208,10 +207,8 @@ object VirtualSearch {
                         }
                         edit != null && edit.text?.toString() != query -> {
                             reason = "找到输入框，未能填入搜索词。"
-                            if (fills++ < 3 && edit.refresh() && !edit.isPassword) {
-                                if (edit.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
-                                    putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
-                                })) recordTaskActivity()
+                            if (fills++ < 3) {
+                                if (screen.perform(root, edit, Node.ACTION_SET_TEXT, query)) recordTaskActivity()
                                 lastAction = now
                             }
                         }
@@ -240,6 +237,8 @@ object VirtualSearch {
                 } finally { screen.control.end() }
             }
             Outcome(reason, false)
+        } catch (_: StepInvalid) {
+            return Outcome("操作未获批准或目标已变化，已停止。", false)
         } finally { screen.stop() }
     }
 }

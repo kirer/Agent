@@ -1,6 +1,8 @@
 package com.github.kirer.agent.execution
 
 import android.app.KeyguardManager
+import android.view.accessibility.AccessibilityNodeInfo as Node
+import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.content.ComponentName
@@ -105,13 +107,48 @@ class VirtualDisplaySession(
         else access.permitted(pkg) in setOf(PolicyDecision.ALLOW, PolicyDecision.REQUIRE_APPROVAL)
     }
 
-    suspend fun permitted(): Boolean {
+    suspend fun permitRead(): Boolean {
         val pkg = target ?: return false
         if (pkg == context.packageName) return eligible()
         val id = displayId
         return access.authorize(pkg) {
-            approveStep(pkg, id, "读取当前屏幕并按任务执行至多一次点击、输入或滚动", "cycle")
+            approveStep(pkg, id, "仅读取当前虚拟屏", "read")
         } && id > 0 && displayId == id && target == pkg
+    }
+
+    internal suspend fun perform(
+        root: Node, node: Node, action: Int, input: String? = null, anchor: Node = node, field: Node? = null,
+    ): Boolean {
+        val pkg = target ?: throw StepInvalid()
+        val id = displayId
+        val nodes = listOfNotNull(node, anchor, field).distinct()
+        fun valid() = nodes.all {
+            it.windowId == root.windowId && it.packageName?.toString() == pkg &&
+                it.isEnabled && it.isVisibleToUser && !it.isPassword
+        }
+        val supported = when (action) {
+            Node.ACTION_CLICK -> node.isClickable
+            Node.ACTION_SET_TEXT -> node.isEditable && input != null
+            Node.ACTION_SCROLL_FORWARD, Node.ACTION_SCROLL_BACKWARD -> node.isScrollable
+            else -> false
+        }
+        if (!supported || !valid()) throw StepInvalid()
+        val step = node.snapshotStep(action, input, anchor, field)
+        var approved = false
+        return step.dispatch(authorize = { pending ->
+            if (pkg == context.packageName) eligible()
+            else access.authorize(pkg) {
+                approved = approveStep(pkg, id, pending.label, pending.detail)
+                approved && !SecureWindow.onDisplay(id)
+            }
+        }, current = {
+            if (!nodes.all { it.refresh() } || !valid() ||
+                AgentAccessibilityService.displayRoot(id, pkg) != root ||
+                (anchor != node && generateSequence(anchor) { it.parent }.take(4).none { it == node }) ||
+                displayId != id || target != pkg || active.value !== this || !eligible() ||
+                (pkg != context.packageName && !approved && access.permitted(pkg) != PolicyDecision.ALLOW)
+            ) null else node.snapshotStep(action, input, anchor, field)
+        }, perform = node::executeStep)
     }
 
     internal val waitingForStep = kotlinx.coroutines.flow.MutableStateFlow(false)
