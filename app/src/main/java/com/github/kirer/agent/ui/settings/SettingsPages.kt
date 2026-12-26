@@ -325,7 +325,8 @@ internal fun SkillPage(container: AppContainer) {
                     BuildConfig.VERSION_CODE) == SkillLifecycleState.ACTIVE) {
                 OutlinedButton(onClick = { scope.launch {
                     if (store.getLatest(skill.skillId) == skill) {
-                        store.save(skill.copy(lifecycleState = if (active) SkillLifecycleState.SUSPENDED else SkillLifecycleState.ACTIVE))
+                        store.save(if (active) skill.copy(lifecycleState = SkillLifecycleState.SUSPENDED)
+                            else skill.copy(lifecycleState = SkillLifecycleState.ACTIVE, failStreak = 0))
                         if (active) container.repository.closeSkillCard(skill.skillId, skill.version, "已停用 · ${skill.name}")
                     }
                     refresh++

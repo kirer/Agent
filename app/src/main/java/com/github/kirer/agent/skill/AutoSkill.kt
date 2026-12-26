@@ -43,7 +43,7 @@ object AutoSkill {
                 require(term.matches(value) && digest(goal.take(left) + "\u0000" + goal.takeLast(right)) == route.getString("pattern"))
                 val plan = Workflow.bind(skill, listOf(value), tools, apps)
                 require(!ExecutionRisk.needsApproval(plan, goal, tools))
-                Plan(listOf(plan.steps.single().copy(title = "技能 · ${skill.name}")))
+                Plan(listOf(plan.steps.single().copy(title = "技能 · ${skill.name}")), skill)
             }.getOrNull()
         }.singleOrNull()
     }

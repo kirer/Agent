@@ -133,8 +133,7 @@ class RuntimeManager(
                 AssistantResult("未能完成任务，请检查模型配置、网络或应用权限。", false)
             }
             ensureActive()
-            val status = if (result.success) TaskStatus.SUCCEEDED else TaskStatus.FAILED
-            if (repository.transition(jobId, setOf(TaskStatus.RUNNING), status, result.text) && result.success && result.plan != null) {
+            if (repository.finishExecution(jobId, result.success, result.text, result.plan?.skill) && result.success && result.plan != null) {
                 assistant.learn(jobId, result.plan, task.goal, result.capabilities)
             }
         }

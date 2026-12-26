@@ -25,6 +25,9 @@ import com.github.kirer.agent.data.local.TaskEventEntity
 import com.github.kirer.agent.data.local.PendingApprovalEntity
 import com.github.kirer.agent.domain.TaskBudget
 import com.github.kirer.agent.domain.TaskStatus
+import com.github.kirer.agent.skill.SkillDefinition
+import com.github.kirer.agent.skill.SkillLifecyclePolicy
+import com.github.kirer.agent.skill.SkillLifecycleState
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import java.util.UUID
@@ -159,6 +162,26 @@ class AgentRepository(private val database: AgentDatabase) {
             insertEventInternal(it.jobId, "TASK_CANCELLED")
         }
     }
+
+    suspend fun finishExecution(jobId: String, success: Boolean, summary: String, skill: SkillDefinition?): Boolean =
+        database.withTransaction {
+            val status = if (success) TaskStatus.SUCCEEDED else TaskStatus.FAILED
+            if (!transition(jobId, setOf(TaskStatus.RUNNING), status, summary)) return@withTransaction false
+            if (skill == null) return@withTransaction true
+            val current = skillDao.getLatest(skill.skillId)?.takeIf {
+                it.version == skill.version && it.lifecycleState == SkillLifecycleState.ACTIVE
+            } ?: return@withTransaction true
+            val updated = SkillLifecyclePolicy.afterExecution(skill.copy(failStreak = current.failStreak), success)
+            if (updated.failStreak != current.failStreak) {
+                skillDao.upsert(current.copy(failStreak = updated.failStreak, lifecycleState = updated.lifecycleState,
+                    updatedAt = System.currentTimeMillis()))
+            }
+            if (updated.lifecycleState == SkillLifecycleState.SUSPENDED) {
+                closeSkillCard(current.skillId, current.version, "已暂停 · ${current.name}")
+                appendAssistantMessage("技能「${current.name}」连续失败 3 次，已自动暂停。可在设置中重新启用。")
+            }
+            true
+        }
 
     suspend fun transition(jobId: String, from: Set<TaskStatus>, status: TaskStatus, summary: String): Boolean =
         database.withTransaction {

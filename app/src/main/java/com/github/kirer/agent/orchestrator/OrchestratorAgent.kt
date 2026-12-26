@@ -19,7 +19,6 @@ import com.github.kirer.agent.skill.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
@@ -153,26 +152,23 @@ class OrchestratorAgent(
         val browserQuery = BrowserSearch.directQuery(goal)
         val reuse = if (checkpoint == null && !retry && links.isEmpty() && !goal.startsWith("运行 "))
             AutoSkill.match(goal, skills.list(), tools, apps, com.github.kirer.agent.BuildConfig.VERSION_CODE) else null
+        val storedPlan = checkpoint ?: priorPlan
         val plan = when {
-            checkpoint != null -> {
-                val saved = JSONObject(checkpoint.stateJson)
-                if (approved != null && (!PlanTicket.valid(approved, jobId, checkpoint.stateJson, System.currentTimeMillis()) ||
+            storedPlan != null -> {
+                val saved = JSONObject(storedPlan.stateJson)
+                if (approved != null && (!PlanTicket.valid(approved, jobId, storedPlan.stateJson, System.currentTimeMillis()) ||
                         saved.getString("model") != config.baseUrl + "|" + config.model)) {
                     return AssistantResult("授权过期或模型设置已变化，请重新提交。", false)
                 }
+                val skill = if (saved.has("skillId")) {
+                    skills.getLatest(saved.getString("skillId"))?.takeIf {
+                        it.version == saved.getInt("skillVersion") &&
+                            SkillLifecyclePolicy.stateAfterUpgrade(it, com.github.kirer.agent.BuildConfig.VERSION_CODE) == SkillLifecycleState.ACTIVE
+                    } ?: return AssistantResult("技能已暂停或版本已变，请查看 /skills。", false)
+                } else null
                 try {
-                    Plan.parse(saved.getJSONArray("steps"), tools, apps)
+                    Plan.parse(saved.getJSONArray("steps"), tools, apps, skill)
                 } catch (_: Exception) { return AssistantResult("原计划中的工具已不可用或定义已变，请重新提交。", false) }
-            }
-            priorPlan != null -> {
-                val replay = try {
-                    Plan.parse(JSONObject(priorPlan.stateJson).getJSONArray("steps"), tools, apps)
-                } catch (_: Exception) {
-                    return AssistantResult("上次计划已不可用，请重新说明任务。", false)
-                }
-                if (replay.steps.any { it.kind == "WRITE" }) return AssistantResult("写入不能通过重复任务重放。", false)
-                if (replay.steps.any { it.kind == "REMIND" }) return AssistantResult("请指定新的提醒时间。", false)
-                replay
             }
             direct != null -> {
                 if (direct.app !in apps) return AssistantResult("请在设置 → 权限管理 → 应用访问权限中允许目标应用。", false)
@@ -190,6 +186,8 @@ class OrchestratorAgent(
             goal.startsWith("运行 flow-") -> {
                 val id = goal.substringAfter("运行 ").substringBefore(' ')
                 val skill = skills.getLatest(id) ?: return AssistantResult("找不到此技能。", false)
+                if (skill.lifecycleState == SkillLifecycleState.SUSPENDED)
+                    return AssistantResult("技能已暂停，请查看 /skills。", false)
                 if (SkillLifecyclePolicy.stateAfterUpgrade(skill, com.github.kirer.agent.BuildConfig.VERSION_CODE) == SkillLifecycleState.SUSPENDED) {
                     skills.save(skill.copy(lifecycleState = SkillLifecycleState.SUSPENDED))
                     return AssistantResult("技能版本已失效，已暂停。", false)
@@ -258,7 +256,7 @@ class OrchestratorAgent(
         val write = plan.steps.singleOrNull { it.kind == "WRITE" }
         if (write != null && !WritePolicy.explicit(goal)) return AssistantResult("需要明确指定写入目标和内容，未执行。", false)
         if (approved == null && ExecutionRisk.needsApproval(plan, goal, tools)) {
-            val payload = JSONObject().put("steps", JSONArray(plan.encode())).put("expires", System.currentTimeMillis() + 300000)
+            val payload = plan.checkpoint().put("expires", System.currentTimeMillis() + 300000)
                 .put("nonce", UUID.randomUUID()).put("model", config.baseUrl + "|" + config.model).toString()
             repository.requestPlan(jobId, payload, PlanTicket.issue(jobId, payload),
                 listOf(if (write != null) "确认后立即修改外部服务。授权有效期 5 分钟。" else "结果将交给 ${config.model} 汇总。提醒只在会话内显示，可能延迟。5 分钟内有效。") + plan.describe(tools))
@@ -280,7 +278,7 @@ class OrchestratorAgent(
             }
             return AssistantResult("未取得写入回执，请核对。", false)
         }
-        if (checkpoint == null) repository.saveCheckpoint(jobId, 20, JSONObject().put("steps", JSONArray(plan.encode())).toString())
+        if (checkpoint == null) repository.saveCheckpoint(jobId, 20, plan.checkpoint().toString())
         val history = repository.children(jobId)
         val ids = plan.steps.indices.map { i -> history.firstOrNull {
             it.idempotencyKey.startsWith("$jobId/$i/") && it.status == TaskStatus.SUCCEEDED

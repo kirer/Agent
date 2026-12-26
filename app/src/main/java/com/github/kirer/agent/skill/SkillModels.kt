@@ -104,6 +104,15 @@ object SkillRunner {
 }
 
 object SkillLifecyclePolicy {
+    fun afterExecution(skill: SkillDefinition, success: Boolean): SkillDefinition {
+        if (skill.lifecycleState != SkillLifecycleState.ACTIVE) return skill
+        val failures = if (success) 0 else skill.failStreak + 1
+        return skill.copy(
+            failStreak = failures,
+            lifecycleState = if (failures >= 3) SkillLifecycleState.SUSPENDED else SkillLifecycleState.ACTIVE,
+        )
+    }
+
     fun stateAfterUpgrade(skill: SkillDefinition, installedVersionCode: Int): SkillLifecycleState {
         val range = skill.appVersionRange.split('-').mapNotNull { it.toIntOrNull() }
         if (range.size != 2) return SkillLifecycleState.SUSPENDED

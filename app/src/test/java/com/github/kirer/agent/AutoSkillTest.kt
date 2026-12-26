@@ -24,6 +24,36 @@ class AutoSkillTest {
         assertNull(AutoSkill.match("京东搜索收音机", listOf(active), emptyList(), emptySet(), 1))
     }
 
+    @Test fun manualAndAutomaticRunsKeepTheSkillVersionInTheirCheckpoint() {
+        val active = draft("相机").copy(version = 2, lifecycleState = SkillLifecycleState.ACTIVE)
+        val apps = setOf("京东")
+        val manual = Workflow.bind(active, listOf("耳机"), emptyList(), apps)
+        val automatic = requireNotNull(AutoSkill.match("京东搜索耳机", listOf(active), emptyList(), apps, 1))
+        for (run in listOf(manual, automatic)) {
+            val saved = run.checkpoint()
+            assertEquals(active.skillId, saved.getString("skillId"))
+            assertEquals(2, saved.getInt("skillVersion"))
+        }
+        assertFalse(plan.checkpoint().has("skillId"))
+    }
+
+    @Test fun onlyConsecutiveFailuresSuspendAnActiveSkill() {
+        var skill = draft("相机").copy(lifecycleState = SkillLifecycleState.ACTIVE)
+        fun finish(success: Boolean, expected: Int) {
+            skill = SkillLifecyclePolicy.afterExecution(skill, success)
+            assertEquals(expected, skill.failStreak)
+            assertEquals(if (expected == 3) SkillLifecycleState.SUSPENDED else SkillLifecycleState.ACTIVE, skill.lifecycleState)
+        }
+        finish(false, 1)
+        finish(false, 2)
+        finish(true, 0)
+        finish(false, 1)
+        finish(false, 2)
+        finish(false, 3)
+        assertNull(AutoSkill.match("京东搜索相机", listOf(skill), emptyList(), setOf("京东"), 1))
+        assertEquals(skill, SkillLifecyclePolicy.afterExecution(skill, true))
+    }
+
     @Test fun checklistIsBoundedAndTextOnly() {
         val summary = Conclusion.parse("""{"conclusion":"出发","sections":[{"type":"checklist","rows":[["饮用水"],[{"action":"send"}],["背包"]]}]}""")!!
         assertEquals(listOf(listOf("饮用水"), listOf("背包")), summary.sections.single().rows)

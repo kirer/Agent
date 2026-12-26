@@ -71,6 +71,6 @@ object Workflow {
             }
             array.put(item.put("input", params.getValue(item.getString("input"))))
         }
-        return Plan.parse(array, tools, apps)
+        return Plan.parse(array, tools, apps, skill)
     }
 }

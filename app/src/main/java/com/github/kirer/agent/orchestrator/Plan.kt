@@ -1,6 +1,7 @@
 package com.github.kirer.agent.orchestrator
 
 import com.github.kirer.agent.runtime.Capability
+import com.github.kirer.agent.skill.SkillDefinition
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -23,7 +24,11 @@ data class Step(
 
 data class Outcome(val text: String, val ok: Boolean)
 
-class Plan(val steps: List<Step>) {
+class Plan(val steps: List<Step>, val skill: SkillDefinition? = null) {
+    fun checkpoint() = JSONObject().put("steps", JSONArray(encode())).apply {
+        skill?.let { put("skillId", it.skillId).put("skillVersion", it.version) }
+    }
+
     val external get() = steps.any { it.kind != "THINK" }
     fun encode() = JSONArray(steps.map { it.json() }).toString()
     fun describe(tools: List<Capability>) = steps.mapIndexed { i, s ->
@@ -34,7 +39,7 @@ class Plan(val steps: List<Step>) {
     }
 
     companion object {
-        fun parse(array: JSONArray, tools: List<Capability>, apps: Set<String>): Plan {
+        fun parse(array: JSONArray, tools: List<Capability>, apps: Set<String>, skill: SkillDefinition? = null): Plan {
             require(array.length() in 1..6)
             return Plan((0 until array.length()).map { i ->
                 val v = array.getJSONObject(i)
@@ -76,7 +81,7 @@ class Plan(val steps: List<Step>) {
                     else -> throw IllegalArgumentException("unknown capability")
                 }
                 step.copy(toolIdentity = tools.firstOrNull { it.id == step.tool }?.identity.orEmpty())
-            })
+            }, skill)
         }
     }
 }
