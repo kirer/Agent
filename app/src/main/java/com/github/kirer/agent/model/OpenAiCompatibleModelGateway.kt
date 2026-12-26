@@ -3,6 +3,9 @@ package com.github.kirer.agent.model
 import com.github.kirer.agent.data.settings.AppSettings
 import com.github.kirer.agent.data.settings.ModelProviderConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,11 +23,26 @@ class OpenAiCompatibleModelGateway(
         val config = request.configSnapshot ?: configProvider()
         if (!config.useRealProvider) return fallback.complete(request)
         return withContext(Dispatchers.IO) {
-            requestCompletion(config, request)
+            // Abort the blocking HTTP call promptly when this coroutine is cancelled.
+            val cancelled = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
+            coroutineScope {
+                val watcher = launch {
+                    try { awaitCancellation() } finally { cancelled.get()?.disconnect() }
+                }
+                try {
+                    requestCompletion(config, request) { cancelled.set(it) }
+                } finally {
+                    watcher.cancel()
+                }
+            }
         }
     }
 
-    private fun requestCompletion(config: ModelProviderConfig, request: ModelRequest): ModelResponse {
+    private fun requestCompletion(
+        config: ModelProviderConfig,
+        request: ModelRequest,
+        onConnection: (HttpURLConnection) -> Unit = {},
+    ): ModelResponse {
         if (ModelCatalog.base(config.baseUrl, config.allowDevHttp) == null) {
             throw IOException("请使用 HTTPS 模型地址")
         }
@@ -74,6 +92,7 @@ class OpenAiCompatibleModelGateway(
             setRequestProperty("Authorization", "Bearer ${config.apiKey}")
             setRequestProperty("Content-Type", "application/json")
         }
+        onConnection(connection)
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
