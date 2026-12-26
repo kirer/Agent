@@ -38,7 +38,7 @@ class AppContainer(context: Context) {
             else AgentForegroundService.stop()
         },
     )
-    val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext)
+    val notificationDriver: NotificationDriver = NotificationDriver(context.applicationContext, settings)
     val approvalManager: ApprovalManager = ApprovalManager(repository, notificationDriver)
     val accessibilityDriver: AccessibilityDriver = AccessibilityDriver()
     val skillStore: SkillStore = SkillStore(repository)

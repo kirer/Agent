@@ -195,10 +195,10 @@ class SessionActionDispatcher(
     private suspend fun handleNotificationsCommand() {
         val candidates = notificationDriver.listCandidates()
         val lines = if (candidates.isEmpty()) {
-            listOf("没有带 RemoteInput 的活动通知。请确认通知监听已授权。")
+            listOf("没有可用的活动通知。请检查应用授权和通知监听权限。")
         } else {
             candidates.mapIndexed { index, candidate ->
-                val remoteInput = if (candidate.remoteInputAction != null) "支持回复" else "仅手动回复"
+                val remoteInput = if (candidate.replyable) "支持回复" else "仅手动回复"
                 "$index. ${candidate.packageName} · $remoteInput"
             }
         }
@@ -217,10 +217,9 @@ class SessionActionDispatcher(
             repository.appendAssistantMessage("用法：/reply <候选索引> <回复文本>")
             return
         }
-        val candidates = notificationDriver.listCandidates()
-        val candidate = candidates.getOrNull(index)
+        val candidate = notificationDriver.candidateAt(index)
         if (candidate == null) {
-            repository.appendAssistantMessage("候选索引无效：$index，共有 ${candidates.size} 个可回复通知。请先发送 /notifications。")
+            repository.appendAssistantMessage("候选索引无效：$index。请先发送 /notifications。")
             return
         }
         when (val outcome = approvalManager.requestNotificationReply(candidate, replyText)) {

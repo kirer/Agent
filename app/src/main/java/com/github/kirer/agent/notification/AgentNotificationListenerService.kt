@@ -6,6 +6,7 @@ import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.LruCache
+import com.github.kirer.agent.policy.ApprovalCanonicalizer
 import java.util.UUID
 
 class AgentNotificationListenerService : NotificationListenerService() {
@@ -17,12 +18,14 @@ class AgentNotificationListenerService : NotificationListenerService() {
         var connected: Boolean = false
             private set
 
-        fun currentCandidates(): List<NotificationCandidate> = instance?.snapshot().orEmpty()
-
-        fun findStatusBarNotification(key: String): StatusBarNotification? {
+        internal fun snapshot(packages: Set<String>, key: String? = null): List<StatusBarNotification> {
             return runCatching {
-                instance?.activeNotifications?.singleOrNull { it.key == key }
-            }.getOrNull()
+                instance?.activeNotifications.orEmpty().filter { item ->
+                    (key == null || item.key == key) && acceptsNotification(item.packageName, packages) {
+                        !item.notification.actions.isNullOrEmpty()
+                    }
+                }
+            }.getOrDefault(emptyList())
         }
     }
 
@@ -43,14 +46,10 @@ class AgentNotificationListenerService : NotificationListenerService() {
         instance = null
         super.onDestroy()
     }
-
-    private fun snapshot(): List<NotificationCandidate> {
-        return runCatching {
-            val notifications = activeNotifications ?: return emptyList()
-            notifications.map { it.toCandidate() }
-        }.getOrDefault(emptyList())
-    }
 }
+
+internal inline fun acceptsNotification(pkg: String, packages: Set<String>, hasActions: () -> Boolean) =
+    pkg in packages && hasActions()
 
 // PendingIntent equality identifies the system token. Eviction or restart invalidates old approvals.
 private val intentIds = object : LruCache<PendingIntent, String>(128) {
@@ -73,14 +72,21 @@ internal fun StatusBarNotification.toCandidate(): NotificationCandidate {
             } else null,
         )
     }.orEmpty()
+    val reply = actions.firstOrNull { it.hasRemoteInput }
+    // Manual drafts and unusable reply actions need no conversation identity.
+    val extras = if (reply?.intentId != null && !reply.resultKey.isNullOrBlank() && reply.title.isNotBlank()) {
+        source.extras
+    } else null
     return NotificationCandidate(
         key = key,
         packageName = packageName,
-        title = source.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-        text = source.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+        title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+        bodyHash = extras?.let {
+            ApprovalCanonicalizer.sha256(it.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty())
+        },
         actions = actions,
         postTime = postTime,
-        conversationTitle = source.extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
-        shortcutId = if (Build.VERSION.SDK_INT >= 26) source.shortcutId else null,
+        conversationTitle = extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
+        shortcutId = if (extras != null && Build.VERSION.SDK_INT >= 26) source.shortcutId else null,
     )
 }

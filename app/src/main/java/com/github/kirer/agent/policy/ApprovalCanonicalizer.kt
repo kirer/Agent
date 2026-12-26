@@ -45,13 +45,13 @@ object ApprovalCanonicalizer {
     fun targetFingerprint(candidate: NotificationCandidate, actionIndex: Int): String? {
         val action = candidate.actions.getOrNull(actionIndex) ?: return null
         if (candidate.key.isBlank() || candidate.packageName.isBlank() || candidate.title.isBlank() ||
-            candidate.postTime <= 0 || action.index != actionIndex || action.title.isBlank() ||
+            candidate.bodyHash.isNullOrBlank() || candidate.postTime <= 0 || action.index != actionIndex || action.title.isBlank() ||
             !action.hasRemoteInput || action.resultKey.isNullOrBlank() || action.intentId.isNullOrBlank()
         ) return null
 
         // Preserve exact identifiers and field boundaries, including embedded newlines.
         val fields = listOf(
-            "notification-reply-v2", candidate.key, candidate.packageName, candidate.title, candidate.text,
+            "notification-reply-v3", candidate.key, candidate.packageName, candidate.title, candidate.bodyHash,
             candidate.conversationTitle, candidate.shortcutId, candidate.postTime.toString(),
             actionIndex.toString(), action.title, action.resultKey, action.intentId,
         )

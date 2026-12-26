@@ -5,23 +5,33 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import com.github.kirer.agent.data.local.ActionExecutionEntity
+import com.github.kirer.agent.data.settings.AppSettings
+import com.github.kirer.agent.execution.SafetyGuard
 import com.github.kirer.agent.policy.ApprovalCanonicalizer
+import com.github.kirer.agent.runtime.AppAccess
 
-class NotificationDriver(private val context: Context) {
-    fun listReplyable(): List<NotificationCandidate> {
-        return AgentNotificationListenerService.currentCandidates()
-            .filter { it.remoteInputAction != null }
+class NotificationDriver(private val context: Context, private val settings: AppSettings) {
+    private fun allowedPackages(): Set<String> {
+        val rules = settings.appRules
+        return AppAccess.targets(settings.allowedApps).values.toSet() - rules.customDenied -
+            (SafetyGuard.DEFAULT_PROTECTED - rules.allowProtected)
     }
 
-    fun listCandidates(): List<NotificationCandidate> {
-        return AgentNotificationListenerService.currentCandidates()
-            .filter { it.actions.isNotEmpty() }
-    }
+    fun listCandidates(): List<NotificationSummary> =
+        AgentNotificationListenerService.snapshot(allowedPackages()).map { item ->
+            NotificationSummary(item.packageName, item.notification.actions.any { !it.remoteInputs.isNullOrEmpty() })
+        }
+
+    fun candidateAt(index: Int): NotificationCandidate? = runCatching {
+        AgentNotificationListenerService.snapshot(allowedPackages()).getOrNull(index)?.toCandidate()
+    }.getOrNull()
 
     fun dispatchReply(action: ActionExecutionEntity, replyText: String): DispatchOutcome {
         val key = action.notificationKey ?: return DispatchOutcome.Aborted("缺少通知 key")
         val actionIndex = action.actionIndex ?: return DispatchOutcome.Aborted("缺少动作索引")
-        val snapshot = AgentNotificationListenerService.findStatusBarNotification(key)
+        val pkg = action.packageName?.takeIf { it in allowedPackages() }
+            ?: return DispatchOutcome.Aborted("目标应用未授权")
+        val snapshot = AgentNotificationListenerService.snapshot(setOf(pkg), key).singleOrNull()
             ?: return DispatchOutcome.Aborted("目标通知已不存在或无法确认")
         val candidate = runCatching { snapshot.toCandidate() }.getOrNull()
             ?: return DispatchOutcome.Aborted("无法读取通知身份")

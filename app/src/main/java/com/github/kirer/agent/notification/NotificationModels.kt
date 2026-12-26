@@ -8,11 +8,13 @@ data class NotificationActionCandidate(
     val intentId: String? = null,
 )
 
+data class NotificationSummary(val packageName: String, val replyable: Boolean)
+
 data class NotificationCandidate(
     val key: String,
     val packageName: String,
     val title: String,
-    val text: String,
+    val bodyHash: String?,
     val actions: List<NotificationActionCandidate>,
     val postTime: Long = 0,
     val conversationTitle: String? = null,
