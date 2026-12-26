@@ -10,7 +10,6 @@ import com.github.kirer.agent.data.settings.AppSettings
 import com.github.kirer.agent.domain.TaskBudget
 import com.github.kirer.agent.domain.TaskStatus
 import com.github.kirer.agent.execution.ReconnectBackoff
-import com.github.kirer.agent.memory.MemoryCrypto
 import com.github.kirer.agent.memory.Recall
 import com.github.kirer.agent.model.*
 import com.github.kirer.agent.runtime.*
@@ -154,8 +153,9 @@ class OrchestratorAgent(
         val links = WebPage.links(goal)
         val direct = AppQuery.parse(goal)
         val tools = if (links.isNotEmpty() || direct != null) emptyList() else discover()
-        val prefs = repository.getMemories().filter { !it.sensitive && (it.source == "user" || (it.source == "auto" && settings.autoRecall)) &&
-            (it.expiresAt ?: Long.MAX_VALUE) > System.currentTimeMillis() }.map { MemoryCrypto.decrypt(it.content) }
+        val now = System.currentTimeMillis()
+        val autoRecall = settings.autoRecall
+        val prefs = repository.getMemories().mapNotNull { Recall.preference(it, autoRecall, now) }
         val preferences = Recall.relevant(goal, prefs).joinToString("\n")
         val contextData = listOf(Conversation.describe(priorTurns), preferences).filter { it.isNotBlank() }.joinToString("\n")
         val grants = settings.allowedApps
