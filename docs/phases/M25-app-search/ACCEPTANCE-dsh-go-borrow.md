@@ -293,7 +293,7 @@ memory/notification/diagnostics 审查的 12 个问题（3 P1 + 6 P2 + 3 P3）�
 最新 Debug APK 覆盖安装到小米 10（a93f43d8）成功，冷启动 Status ok 2129ms，进程存活，logcat 无本应用 FATAL/Exception。未逐项真机复验 T42–T66 的行为（多为组件/单测覆盖）。
 
 
-## T67 自动记忆开关拆分（2026-12-27 03:53，中枢自做）
+## 联调发现① 自动记忆开关拆分（2026-12-27 03:53，中枢自做）
 
 - 问题：设置 → 记忆只有「提取偏好」一个开关，关闭后既停止提取也停止回忆自动偏好（文档写的是「关闭后停用自动偏好检索」），用户无法「只提取不用在回答里」，也无法「已经提取过、只是暂时不让回答参考」。另外子任务和续跑拿到的是调用瞬间的开关值。
 - 改动：`AppSettings` 新增 `autoRecallUse`（键 `auto_recall_use`，默认 true，兼容已有用户），`autoRecall` 仍是总管提取的开关；`OrchestratorAgent` 取 `autoRecall && autoRecallUse`；设置页记忆面板改为两个开关「提取偏好」「回答时参考偏好」。文档同步。
