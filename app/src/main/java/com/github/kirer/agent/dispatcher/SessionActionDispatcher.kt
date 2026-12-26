@@ -325,7 +325,8 @@ class SessionActionDispatcher(
     }
 
     private suspend fun handleApprovalsCommand() {
-        val approvals = repository.getAllApprovals().filter { it.consumedAt == null }
+        val now = System.currentTimeMillis()
+        val approvals = repository.getAllApprovals().filter { it.consumedAt == null && it.expiresAt > now }
         if (approvals.isEmpty()) {
             repository.appendControlCard("APPROVALS", "待审批", listOf("暂无待审批。"))
         } else {
