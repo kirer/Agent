@@ -15,6 +15,7 @@ import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Build
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.PolicyDecision
@@ -151,10 +152,14 @@ class VirtualDisplaySession(
         }, current = {
             if (!nodes.all { it.refresh() } || !valid() ||
                 AgentAccessibilityService.displayRoot(id, pkg) != root ||
-                (anchor != node && generateSequence(anchor) { it.parent }.take(4).none { it == node }) ||
-                displayId != id || target != pkg || active.value !== this || !eligible() ||
-                (pkg != context.packageName && !approved && access.permitted(pkg) != PolicyDecision.ALLOW)
+                (anchor != node && generateSequence(anchor) { it.parent }.take(4).none { it == node })
             ) null else node.snapshotStep(action, input, anchor, field)
+        }, authorizedNow = {
+            displayId == id && target == pkg && active.value === this &&
+                if (pkg == context.packageName || approved) eligible()
+                else access.permitted(pkg) == PolicyDecision.ALLOW
+        }, interactive = {
+            context.getSystemService(PowerManager::class.java)?.isInteractive == true
         }, perform = node::executeStep)
     }
 

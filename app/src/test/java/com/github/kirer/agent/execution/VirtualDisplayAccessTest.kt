@@ -6,6 +6,9 @@ import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.policy.DisplayClicks
 import com.github.kirer.agent.policy.PolicyDecision
+import com.github.kirer.agent.runtime.ScreenOff
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +88,46 @@ class VirtualDisplayAccessTest {
         assertFalse(access.authorize(app) { error("revoked app must not prompt") })
     }
 
+    @Test fun screenOffDuringSynchronousRefreshStopsScroll() = runBlocking {
+        val step = DisplayStep(Node.ACTION_SCROLL_FORWARD, "page", "window1", null)
+        var sent = false
+        val result = runCatching {
+            coroutineScope {
+                step.dispatch({ true }, { cancel(ScreenOff()); step }, { true }, { true }) { _, _ ->
+                    sent = true
+                    true
+                }
+            }
+        }
+        assertTrue(result.exceptionOrNull() is ScreenOff)
+        assertFalse(sent)
+    }
+
+    @Test fun screenOffBeforeBroadcastOrRevocationDuringRefreshStopsScroll() = runBlocking {
+        val step = DisplayStep(Node.ACTION_SCROLL_FORWARD, "page", "window1", null)
+        for (screenOff in listOf(true, false)) {
+            var interactive = true
+            var sent = false
+            val result = runCatching {
+                step.dispatch(
+                    authorize = { access.authorize(app) { false } },
+                    current = {
+                        if (screenOff) interactive = false else allowed.remove(app)
+                        step
+                    },
+                    authorizedNow = { access.permitted(app) == PolicyDecision.ALLOW },
+                    interactive = { interactive },
+                ) { _, _ ->
+                    sent = true
+                    true
+                }
+            }
+            val failure = result.exceptionOrNull()
+            assertTrue(if (screenOff) failure is ScreenOff else failure is StepInvalid)
+            assertFalse(sent)
+        }
+    }
+
     @Test fun changedControlMustNotDispatch() = runBlocking {
         rules = rules.withRule(app, AppRule.CONFIRM)
         val step = DisplayStep(Node.ACTION_CLICK, "search", "window1", null)
@@ -93,7 +136,7 @@ class VirtualDisplayAccessTest {
             var current: DisplayStep? = step
             var sent = false
             val result = runCatching {
-                step.dispatch({ access.authorize(app) { current = replacement; true } }, { current }) { _, _ ->
+                step.dispatch({ access.authorize(app) { current = replacement; true } }, { current }, { true }, { true }) { _, _ ->
                     sent = true
                     true
                 }
@@ -110,11 +153,11 @@ class VirtualDisplayAccessTest {
         assertTrue(step.detail != step.copy(input = "private  query").detail)
         assertTrue(step.detail != step.copy(fingerprint = "field2").detail)
         assertTrue(step.detail != step.copy(action = Node.ACTION_CLICK).detail)
-        assertTrue(step.dispatch({ it == step }, { step }) { action, input ->
+        assertTrue(step.dispatch({ it == step }, { step }, { true }, { true }) { action, input ->
             action == Node.ACTION_SET_TEXT && input == "private query"
         })
         assertTrue(runCatching {
-            step.dispatch({ false }, { step }) { _, _ -> error("denied") }
+            step.dispatch({ false }, { step }, { true }, { true }) { _, _ -> error("denied") }
         }.exceptionOrNull() is StepInvalid)
     }
 

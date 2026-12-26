@@ -5,6 +5,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import com.github.kirer.agent.policy.ApprovalCanonicalizer.sha256
+import com.github.kirer.agent.runtime.ScreenOff
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal class StepInvalid : IllegalStateException("操作未获批准或目标已变化")
 
@@ -21,9 +24,15 @@ internal data class DisplayStep(val action: Int, val control: String, val finger
     suspend fun dispatch(
         authorize: suspend (DisplayStep) -> Boolean,
         current: () -> DisplayStep?,
+        authorizedNow: () -> Boolean,
+        interactive: () -> Boolean,
         perform: (Int, String?) -> Boolean,
     ): Boolean {
+        currentCoroutineContext().ensureActive()
         if (!authorize(this) || current() != this) throw StepInvalid()
+        if (!authorizedNow()) throw StepInvalid()
+        if (!interactive()) throw ScreenOff()
+        currentCoroutineContext().ensureActive()
         return perform(action, input)
     }
 }
