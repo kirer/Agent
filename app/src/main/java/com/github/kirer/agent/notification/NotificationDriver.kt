@@ -43,7 +43,7 @@ class NotificationDriver(private val context: Context) {
             pendingIntent.send(context, 0, intent)
             DispatchOutcome.Dispatched("RemoteInput 回复已提交，等待核对")
         }.getOrElse { error ->
-            DispatchOutcome.Failed("${error.javaClass.simpleName}: ${error.message}")
+            DispatchOutcome.Failed("${error.javaClass.simpleName}")
         }
     }
 }

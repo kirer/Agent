@@ -21,6 +21,7 @@ import com.github.kirer.agent.notification.NotificationDriver
 import com.github.kirer.agent.orchestrator.SlashCommand
 import com.github.kirer.agent.orchestrator.SlashCommandParser
 import com.github.kirer.agent.policy.ApprovalManager
+import com.github.kirer.agent.policy.replyHistory
 import com.github.kirer.agent.policy.ApprovalOutcome
 import com.github.kirer.agent.policy.ApprovalRequestOutcome
 import com.github.kirer.agent.policy.ApprovalSource
@@ -76,7 +77,7 @@ class SessionActionDispatcher(
         repository.appendUserMessage(when {
             recall -> "查询记忆"
             memoryInput -> "保存一条记忆"
-            else -> text
+            else -> replyHistory(text)
         })
         if (recall) {
             showMemories(text.drop(3).trim())
@@ -197,16 +198,11 @@ class SessionActionDispatcher(
             listOf("没有带 RemoteInput 的活动通知。请确认通知监听已授权。")
         } else {
             candidates.mapIndexed { index, candidate ->
-                val candidateRemoteInput = candidate.remoteInputAction
-                val remoteInput = if (candidateRemoteInput != null) {
-                    "RemoteInput ${candidateRemoteInput.title}"
-                } else {
-                    "无 RemoteInput"
-                }
-                "$index. ${candidate.packageName} · ${candidate.title} · 动作 ${candidate.actions.size} · $remoteInput"
+                val remoteInput = if (candidate.remoteInputAction != null) "支持回复" else "仅手动回复"
+                "$index. ${candidate.packageName} · $remoteInput"
             }
         }
-        repository.appendControlCard("NOTIFICATIONS", "可回复通知", lines)
+        repository.appendControlCard("NOTIFICATIONS", "通知候选", lines)
     }
 
     private suspend fun handleReplyCommand(raw: String) {
@@ -227,23 +223,12 @@ class SessionActionDispatcher(
             repository.appendAssistantMessage("候选索引无效：$index，共有 ${candidates.size} 个可回复通知。请先发送 /notifications。")
             return
         }
-        if (candidate.remoteInputAction == null) {
-            repository.appendControlCard(
-                "DRAFT_CARD",
-                "通知回复草稿",
-                listOf("该通知没有 RemoteInput。", "草稿：$replyText", "请打开目标 App 手动发送。"),
-                packageName = candidate.packageName,
-            )
-            return
-        }
         when (val outcome = approvalManager.requestNotificationReply(candidate, replyText)) {
             is ApprovalRequestOutcome.Created -> repository.appendControlCard(
-                "APPROVAL_CARD",
+                "REPLY_APPROVAL",
                 "审批通知回复",
                 listOf(
                     "包名: ${candidate.packageName}",
-                    "通知: ${outcome.title}",
-                    "回复: ${outcome.replyText}",
                     "风险: ${outcome.riskLevel}",
                     "有效期至: ${outcome.expiresAt}",
                 ),
@@ -252,8 +237,8 @@ class SessionActionDispatcher(
             )
             is ApprovalRequestOutcome.DraftRequired -> repository.appendControlCard(
                 "DRAFT_CARD",
-                "通知回复草稿",
-                listOf(outcome.reason, "草稿：$replyText"),
+                "手动回复",
+                listOf(outcome.reason, "请打开目标 App 手动发送。"),
                 packageName = candidate.packageName,
             )
             is ApprovalRequestOutcome.Rejected -> repository.appendAssistantMessage("无法创建审批：${outcome.reason}")

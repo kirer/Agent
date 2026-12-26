@@ -113,8 +113,17 @@ interface ModelCallDao {
     suspend fun count(): Int
 }
 
+data class PendingReply(val ciphertext: String, val expiresAt: Long)
+
 @Dao
 interface ApprovalDao {
+    @Query("""SELECT a.canonical_fields_json AS ciphertext, p.expires_at AS expiresAt
+        FROM pending_approvals p JOIN action_executions a ON a.action_id = p.action_id
+        WHERE p.approval_id = :id AND a.approval_id = :id AND p.consumed_at IS NULL
+        AND a.action_type = 'NOTIFICATION_REPLY' AND a.dispatch_state = 'PREPARED'""")
+    fun observeReply(id: String): Flow<PendingReply?>
+
+
     @Query("SELECT * FROM action_executions WHERE dispatch_state = 'DISPATCHED_UNKNOWN'")
     suspend fun unknown(): List<ActionExecutionEntity>
 

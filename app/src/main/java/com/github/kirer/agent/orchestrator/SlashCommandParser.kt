@@ -15,7 +15,9 @@ enum class SlashCommand {
 
 object SlashCommandParser {
     fun parse(input: String): SlashCommand? {
-        val token = input.trim().substringBefore(' ').lowercase()
+        val trimmed = input.trim()
+        if (trimmed.takeWhile { !it.isWhitespace() }.equals("/reply", ignoreCase = true)) return SlashCommand.REPLY
+        val token = trimmed.substringBefore(' ').lowercase()
         return when (token) {
             "/tasks" -> SlashCommand.TASKS
             "/approvals" -> SlashCommand.APPROVALS
@@ -26,7 +28,6 @@ object SlashCommandParser {
             "/export" -> SlashCommand.EXPORT
             "/cancel" -> SlashCommand.CANCEL
             "/notifications" -> SlashCommand.NOTIFICATIONS
-            "/reply" -> SlashCommand.REPLY
             else -> null
         }
     }

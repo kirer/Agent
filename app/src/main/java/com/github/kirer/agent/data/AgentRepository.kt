@@ -1,6 +1,7 @@
 package com.github.kirer.agent.data
 
 import androidx.room.withTransaction
+import com.github.kirer.agent.policy.clearReply
 import com.github.kirer.agent.policy.DispatchState
 import com.github.kirer.agent.policy.ReconcileStatus
 import com.github.kirer.agent.core.AppIdentity
@@ -337,7 +338,7 @@ class AgentRepository(private val database: AgentDatabase) {
                 approvalDao.getApproval(approval.approvalId) != approval ||
                 approvalDao.getActionByApproval(approval.approvalId) != action) return@withTransaction false
             approvalDao.upsertApproval(approval.copy(consumedAt = now))
-            approvalDao.upsertAction(action.copy(
+            approvalDao.upsertAction(action.clearReply().copy(
                 dispatchState = if (send) DispatchState.DISPATCHED_UNKNOWN else DispatchState.FAILED,
                 reconcileStatus = if (send) ReconcileStatus.PENDING else ReconcileStatus.NONE,
                 resultDetail = if (send) "发送结果待核对" else "用户拒绝",

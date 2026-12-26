@@ -148,8 +148,43 @@ abstract class AgentDatabase : RoomDatabase() {
         }
 
         // Strip legacy snapshots before the first session observer can read them.
-        private val redactLegacyMemory = object : RoomDatabase.Callback() {
+        private val redactLegacySnapshots = object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """UPDATE session_items SET card_payload_json = ?
+                       WHERE type = 'USER_MESSAGE' AND
+                       lower(replace(card_payload_json, '\/', '/')) LIKE '{"text":"/reply %'""",
+                    arrayOf(SessionPayloads.message("请求通知回复")),
+                )
+                db.execSQL(
+                    """UPDATE session_items SET card_payload_json = ?
+                       WHERE type = 'INLINE_CONTROL_CARD' AND (
+                       instr(card_payload_json, '"kind":"APPROVAL_CARD","title":"审批通知回复"') > 0 OR
+                       instr(card_payload_json, '"kind":"NOTIFICATIONS","title":"可回复通知"') > 0 OR
+                       instr(card_payload_json, '"kind":"DRAFT_CARD","title":"通知回复草稿"') > 0)""",
+                    arrayOf(SessionPayloads.controlCard("NOTICE", "通知", listOf("旧版通知内容已清理，如需回复请重新申请。"))),
+                )
+                // A legacy approval cannot be verified once its plaintext has been removed.
+                val now = System.currentTimeMillis()
+                db.execSQL(
+                    """UPDATE pending_approvals SET consumed_at = ?
+                       WHERE action_type = 'NOTIFICATION_REPLY' AND consumed_at IS NULL
+                       AND (expires_at <= ? OR action_id IN (
+                           SELECT action_id FROM action_executions
+                           WHERE action_type = 'NOTIFICATION_REPLY' AND canonical_fields_json LIKE '{%'
+                       ))""",
+                    arrayOf(now, now),
+                )
+                db.execSQL(
+                    """UPDATE action_executions SET canonical_fields_json = '{}', notification_key = NULL
+                       WHERE action_type = 'NOTIFICATION_REPLY' AND
+                       (notification_key IS NOT NULL OR (canonical_fields_json <> '{}' AND (
+                           canonical_fields_json LIKE '{%' OR approval_id IN (
+                               SELECT approval_id FROM pending_approvals WHERE consumed_at IS NOT NULL
+                           )
+                       )))""",
+                )
+
                 db.execSQL(
                     """UPDATE session_items SET card_payload_json = ?
                        WHERE type = 'INLINE_CONTROL_CARD'
@@ -170,7 +205,7 @@ abstract class AgentDatabase : RoomDatabase() {
                     context.applicationContext,
                     AgentDatabase::class.java,
                     DATABASE_NAME,
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).addCallback(redactLegacyMemory).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).addCallback(redactLegacySnapshots).build().also { instance = it }
             }
         }
     }

@@ -21,8 +21,6 @@ sealed interface ApprovalRequestOutcome {
     data class Created(
         val approvalId: String,
         val actionId: String,
-        val title: String,
-        val replyText: String,
         val riskLevel: RiskLevel,
         val expiresAt: Long,
     ) : ApprovalRequestOutcome
@@ -96,7 +94,7 @@ class ApprovalManager(
         replyText: String,
     ): ApprovalRequestOutcome {
         val action = candidate.remoteInputAction
-            ?: return ApprovalRequestOutcome.DraftRequired("该通知没有 RemoteInput，已生成草稿")
+            ?: return ApprovalRequestOutcome.DraftRequired("该通知没有 RemoteInput")
         val evaluation = PolicyEngine.evaluate(PolicyEngine.ACTION_NOTIFICATION_REPLY)
         if (evaluation.decision != PolicyDecision.REQUIRE_APPROVAL) {
             return ApprovalRequestOutcome.Rejected("策略不允许通知回复")
@@ -132,9 +130,10 @@ class ApprovalManager(
             actionType = PolicyEngine.ACTION_NOTIFICATION_REPLY,
             dispatchState = DispatchState.PREPARED,
             packageName = candidate.packageName,
-            notificationKey = candidate.key,
+            notificationKey = null,
             actionIndex = action.index,
-            canonicalFieldsJson = JSONObject(fields).toString(),
+            canonicalFieldsJson = encodeReply(fields)
+                ?: return ApprovalRequestOutcome.Rejected("无法加密回复内容"),
             attachmentHashesJson = "[]",
             approvalId = approvalId,
             precheckFingerprint = fingerprint,
@@ -161,8 +160,6 @@ class ApprovalManager(
         return ApprovalRequestOutcome.Created(
             approvalId = approvalId,
             actionId = actionId,
-            title = candidate.title,
-            replyText = replyText,
             riskLevel = evaluation.riskLevel,
             expiresAt = expiresAt,
         )
@@ -183,24 +180,22 @@ class ApprovalManager(
         if (execution.dispatchState != DispatchState.PREPARED) {
             return ApprovalOutcome.Rejected("动作状态不允许批准")
         }
-        val currentHash = ApprovalCanonicalizer.hash(payloadFrom(execution, POLICY_VERSION))
-        if (currentHash != approval.canonicalPayloadHash) {
-            repository.upsertAction(
-                execution.copy(
-                    dispatchState = DispatchState.FAILED,
-                    resultDetail = "审批哈希失效",
-                    updatedAt = now,
-                ),
-            )
+        val fields = decodeReply(execution.canonicalFieldsJson)
+            ?: return ApprovalOutcome.Rejected("审批内容不可用，请重新申请")
+        val payload = CanonicalApprovalPayload(
+            execution.packageName, execution.actionType, execution.precheckFingerprint, fields,
+            readAttachments(execution.attachmentHashesJson), POLICY_VERSION,
+        )
+        if (ApprovalCanonicalizer.hash(payload) != approval.canonicalPayloadHash) {
             return ApprovalOutcome.Rejected("审批内容已变化，旧审批失效")
         }
         if (!repository.claimApproval(approval, execution, true)) return ApprovalOutcome.Rejected("审批已失效")
-        val fields = readFields(execution.canonicalFieldsJson)
-        val replyText = fields["replyText"].orEmpty()
-        return when (val result = notificationDriver.dispatchReply(execution, replyText)) {
+        val cleared = execution.clearReply()
+        val target = cleared.copy(notificationKey = fields.getValue("notificationKey"))
+        return when (val result = notificationDriver.dispatchReply(target, fields.getValue("replyText"))) {
             is DispatchOutcome.Dispatched -> {
                 repository.upsertAction(
-                    execution.copy(
+                    cleared.copy(
                         dispatchState = DispatchState.DISPATCHED_UNKNOWN,
                         reconcileStatus = ReconcileStatus.PENDING,
                         resultDetail = result.detail,
@@ -212,7 +207,7 @@ class ApprovalManager(
 
             is DispatchOutcome.Aborted -> {
                 repository.upsertAction(
-                    execution.copy(
+                    cleared.copy(
                         dispatchState = DispatchState.ABORTED,
                         reconcileStatus = ReconcileStatus.NEEDS_RECONCILIATION,
                         resultDetail = result.reason,
@@ -224,7 +219,7 @@ class ApprovalManager(
 
             is DispatchOutcome.Failed -> {
                 repository.upsertAction(
-                    execution.copy(
+                    cleared.copy(
                         dispatchState = DispatchState.FAILED,
                         resultDetail = result.reason,
                         updatedAt = now,
@@ -266,33 +261,6 @@ class ApprovalManager(
         }
         if (!repository.reconcileOnce(execution, updated)) return ApprovalOutcome.Failed("核对已结束")
         return ApprovalOutcome.Dispatched(actionId, updated.resultDetail.orEmpty())
-    }
-
-    private fun payloadFrom(
-        action: ActionExecutionEntity,
-        policyVersion: Int,
-    ): CanonicalApprovalPayload {
-        return CanonicalApprovalPayload(
-            packageName = action.packageName,
-            actionType = action.actionType,
-            targetFingerprint = action.precheckFingerprint,
-            fields = readFields(action.canonicalFieldsJson),
-            attachmentHashes = readAttachments(action.attachmentHashesJson),
-            policyVersion = policyVersion,
-        )
-    }
-
-    private fun readFields(raw: String): Map<String, String> {
-        return runCatching {
-            val json = JSONObject(raw)
-            val keys = json.keys()
-            val result = linkedMapOf<String, String>()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                result[key] = json.optString(key)
-            }
-            result
-        }.getOrDefault(emptyMap())
     }
 
     private fun readAttachments(raw: String): List<String> {

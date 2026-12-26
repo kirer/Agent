@@ -37,6 +37,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kirer.agent.data.SessionPayloads
 import com.github.kirer.agent.data.local.AgentDatabase
 import com.github.kirer.agent.memory.resolveMemoryCard
+import com.github.kirer.agent.policy.decodeReply
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -356,7 +360,22 @@ private fun ControlCard(
     val context = LocalContext.current
     val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
     val palette = MaterialTheme.colorScheme
-    val lines = if (payload.kind == "MEMORY_REFS") {
+    val isReply = payload.kind == "REPLY_APPROVAL"
+    val preview = if (isReply && payload.approvalId != null) {
+        produceState<List<String>?>(null, payload.approvalId) {
+            AgentDatabase.getInstance(context).approvalDao().observeReply(payload.approvalId).collectLatest { row ->
+                value = null
+                if (row == null || row.expiresAt <= System.currentTimeMillis()) return@collectLatest
+                val fields = withContext(Dispatchers.IO) { decodeReply(row.ciphertext) } ?: return@collectLatest
+                value = listOf("通知: ${fields.getValue("notificationTitle")}", "回复: ${fields.getValue("replyText")}")
+                delay(row.expiresAt - System.currentTimeMillis())
+                value = null
+            }
+        }.value
+    } else null
+    val lines = if (isReply) {
+        payload.lines + preview.orEmpty()
+    } else if (payload.kind == "MEMORY_REFS") {
         val resolved = remember(item.payloadJson) {
             AgentDatabase.getInstance(context).memoryDao().observeMemories()
                 .map { resolveMemoryCard(payload.lines, it) }
@@ -378,7 +397,7 @@ private fun ControlCard(
                     "MEMORY_REFS", "MEMORY_NOTICE" -> Symbol.Memory
                     "AUTO_SKILL", "SKILL_CARD", "SKILLS" -> Symbol.Skill
                     "DOCTOR" -> Symbol.Doctor
-                    "PLAN", "APPROVAL_CARD", "RECONCILE_CARD", "MCP_RECONCILE" -> Symbol.Lock
+                    "PLAN", "APPROVAL_CARD", "REPLY_APPROVAL", "RECONCILE_CARD", "MCP_RECONCILE" -> Symbol.Lock
                     else -> Symbol.Tasks
                 }
                 Glyph(icon, tint = if (icon == Symbol.Lock) palette.amber else palette.primary)
@@ -393,7 +412,7 @@ private fun ControlCard(
                 "AUTO_SKILL" -> payload.skillId?.let { id ->
                     TextButton(onClick = { submit("/skills disable $id") }) { Text("停用自动复用") }
                 }
-                "PLAN", "APPROVAL_CARD" -> payload.approvalId?.let { approvalId ->
+                "PLAN", "APPROVAL_CARD", "REPLY_APPROVAL" -> payload.approvalId?.takeIf { !isReply || preview != null }?.let { approvalId ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onApprove(approvalId) }) { Text(when {
                             approvalId.startsWith("step:") -> "仅批准本步"
