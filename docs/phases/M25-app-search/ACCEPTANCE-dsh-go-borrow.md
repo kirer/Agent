@@ -278,3 +278,12 @@ memory/notification/diagnostics 审查的 12 个问题（3 P1 + 6 P2 + 3 P3）�
 - **T62**：取消模型请求不能断 IO → watcher 协程取消时 disconnect。
 
 单测 179 项全过。剩 4 个 P3。
+
+## T63–T66 第二轮模块审查的 P3 修复（2026-12-27，中枢自己做）
+
+- **T63**：/approvals 显示过期审批 → 过滤 expiresAt>now。
+- **T64**：核对完成后卡片按钮仍可点 → reconcileOnce 后把 reconcile 卡转为消息。
+- **T65**：通知探针读失败仍报 PASS → 要求 error==null 才 PASS。
+- **T66**：无障碍文本点击缺窗口约束 → 可校验包名 + 唯一匹配 + 找到目标后才注册回声窗口。
+
+第二轮模块审查的 13 个问题（3 P1 + 6 P2 + 4 P3）全部修完。单测 179。
