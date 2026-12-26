@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -31,7 +32,7 @@ internal fun ResultBody(summary: String, job: String) {
     val report = remember(summary) { if (summary.startsWith("{")) Conclusion.parse(summary) else null }
     SelectionContainer {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text(report?.text ?: summary, fontSize = 16.sp, lineHeight = 26.sp)
+            Text(report?.text ?: summary, fontSize = LocalChatFontSize.current, lineHeight = 1.625.em)
             if (report != null && report.facts.isNotEmpty()) Spacer(Modifier.height(6.dp))
             report?.facts?.forEach { (label, value) ->
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)

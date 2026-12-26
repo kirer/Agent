@@ -1,5 +1,6 @@
 package com.github.kirer.agent.ui.session
 
+import com.github.kirer.agent.data.settings.ChatTextSize
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -41,6 +42,14 @@ import com.github.kirer.agent.ui.settings.SettingsActivity
 import com.github.kirer.agent.ui.theme.*
 import com.github.kirer.agent.ui.theme.Symbol
 import kotlinx.coroutines.launch
+
+internal val LocalChatFontSize = compositionLocalOf { ChatTextSize.BASE.sp }
+
+internal fun Density.chatFontSize(size: ChatTextSize): TextUnit {
+    // Apply the system font curve at the base, then scale in dp before converting back for Text.
+    val base = ChatTextSize.BASE.sp.toDp()
+    return (base * (size.value.toFloat() / ChatTextSize.BASE)).toSp()
+}
 
 @Composable
 fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
@@ -245,7 +254,7 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
                     .padding(horizontal = 15.dp, vertical = 10.dp) else Modifier),
                 color = if (fromUser) colors.onSurface else colors.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                fontSize = if (fromUser) 16.sp else 14.sp, lineHeight = 23.sp)
+                fontSize = LocalChatFontSize.current, lineHeight = 1.4375.em)
         }
     }
 }

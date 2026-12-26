@@ -1,6 +1,10 @@
 package com.github.kirer.agent
 
 import android.os.Bundle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import com.github.kirer.agent.ui.session.LocalChatFontSize
+import com.github.kirer.agent.ui.session.chatFontSize
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,7 +21,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by settings.themeMode.collectAsStateWithLifecycle()
             AgentTheme(themeMode = themeMode) {
-                SingleSessionScreen()
+                val size by settings.chatTextSize.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalChatFontSize provides LocalDensity.current.chatFontSize(size)) {
+                    SingleSessionScreen()
+                }
             }
         }
     }

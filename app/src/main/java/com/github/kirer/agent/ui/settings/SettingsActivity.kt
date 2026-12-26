@@ -2,6 +2,9 @@
 
 package com.github.kirer.agent.ui.settings
 
+import androidx.compose.material3.Slider
+import com.github.kirer.agent.data.settings.ChatTextSize
+import kotlin.math.roundToInt
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -160,7 +163,20 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     when (selected) {
                         null -> SettingsIndex(themeMode, model.model, model.apiKey.isNotBlank(), mcpServers.count { it.enabled },
                             learn, used, ::go)
-                        Destination.THEME -> ThemeOptions(themeMode, settings::setThemeMode)
+                        Destination.THEME -> {
+                            val size by settings.chatTextSize.collectAsStateWithLifecycle()
+                            Panel("对话字号 · ${size.value}") {
+                                val range = ChatTextSize.RANGE
+                                Slider(
+                                    value = size.value.toFloat(),
+                                    onValueChange = { settings.setChatTextSize(ChatTextSize(it.roundToInt())) },
+                                    valueRange = range.first.toFloat()..range.last.toFloat(),
+                                    steps = range.last - range.first - 1,
+                                )
+                                Text("范围 ${range.first}–${range.last}，默认 ${ChatTextSize.BASE}")
+                            }
+                            ThemeOptions(themeMode, settings::setThemeMode)
+                        }
                         Destination.MODEL -> ModelPage(model) {
                             settings.saveModelConfig(it)
                             model = it

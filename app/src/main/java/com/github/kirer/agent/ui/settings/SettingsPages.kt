@@ -25,7 +25,7 @@ import java.net.URI
 import java.util.UUID
 
 internal enum class Destination(val title: String, val icon: Symbol, val hint: String) {
-    THEME("主题", Symbol.Skill, "选择会话和设置的外观，修改后即时生效。"),
+    THEME("主题与字号", Symbol.Skill, "选择会话和设置的外观，修改后即时生效。"),
     MODEL("模型服务", Symbol.Tool, "配置主 Agent 和子 Agent 使用的网关。密钥在本机加密保存。"),
     PERMISSIONS("权限管理", Symbol.Lock, "按需授权。虚拟屏画面和接管入口在运行中的任务详情里。"),
     ACCESS("应用访问权限", Symbol.Lock, "仅控制虚拟屏操作"),

@@ -35,6 +35,15 @@ internal data class AppRules(
     )
 }
 
+internal data class ChatTextSize(val value: Int = BASE) {
+    init { require(value in RANGE) }
+
+    companion object {
+        const val BASE = 16
+        val RANGE = 8..32
+    }
+}
+
 enum class ThemeMode {
     SYSTEM,
     LIGHT,
@@ -71,6 +80,11 @@ class AppSettings(context: Context) {
         }
     }
 
+    private val _chatTextSize = MutableStateFlow(
+        ChatTextSize(prefs.getInt(KEY_CHAT_SIZE, ChatTextSize.BASE).takeIf { it in ChatTextSize.RANGE } ?: ChatTextSize.BASE)
+    )
+    internal val chatTextSize: StateFlow<ChatTextSize> = _chatTextSize
+
     private val _themeMode = MutableStateFlow(readThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode
 
@@ -101,6 +115,11 @@ class AppSettings(context: Context) {
     var dailyTokens: Int
         get() = prefs.getInt("daily_tokens", 100000)
         set(value) { prefs.edit().putInt("daily_tokens", value.coerceIn(1000, 10000000)).apply() }
+
+    internal fun setChatTextSize(size: ChatTextSize) {
+        prefs.edit().putInt(KEY_CHAT_SIZE, size.value).apply()
+        _chatTextSize.value = size
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
@@ -173,6 +192,7 @@ class AppSettings(context: Context) {
         const val DEFAULT_BASE_URL = "http://192.168.1.71:3425/v1"
         const val DEFAULT_MODEL = "auto/hy4.1-flash"
         private const val PREFS_NAME = "agent_settings"
+        private const val KEY_CHAT_SIZE = "chat_text_size"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_BASE_URL = "provider_base_url"
         private const val KEY_API_KEY = "provider_api_key"
