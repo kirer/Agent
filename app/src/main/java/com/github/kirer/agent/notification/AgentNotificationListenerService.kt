@@ -72,9 +72,9 @@ internal fun StatusBarNotification.toCandidate(includeBodyHash: Boolean = true):
             } else null,
         )
     }.orEmpty()
-    val reply = actions.firstOrNull { it.hasRemoteInput }
+    val reply = actions.firstTextReply()
     // Manual drafts and unusable reply actions need no conversation identity.
-    val extras = if (reply?.intentId != null && !reply.resultKey.isNullOrBlank() && reply.title.isNotBlank()) {
+    val extras = if (reply != null) {
         source.extras
     } else null
     return NotificationCandidate(

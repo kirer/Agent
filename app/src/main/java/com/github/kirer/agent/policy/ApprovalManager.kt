@@ -94,7 +94,7 @@ class ApprovalManager(
         replyText: String,
     ): ApprovalRequestOutcome {
         val action = candidate.remoteInputAction
-            ?: return ApprovalRequestOutcome.DraftRequired("该通知没有 RemoteInput")
+            ?: return ApprovalRequestOutcome.DraftRequired("该通知没有可用的自由文本回复动作")
         val evaluation = PolicyEngine.evaluate(PolicyEngine.ACTION_NOTIFICATION_REPLY)
         if (evaluation.decision != PolicyDecision.REQUIRE_APPROVAL) {
             return ApprovalRequestOutcome.Rejected("策略不允许通知回复")

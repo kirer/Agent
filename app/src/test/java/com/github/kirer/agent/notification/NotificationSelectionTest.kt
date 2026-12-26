@@ -11,6 +11,24 @@ class NotificationSelectionTest {
     private val a = NotificationCandidate("A", "chat", "Alice", null, listOf(reply), 10L, "room")
     private val b = a.copy(key = "B", title = "Bob")
 
+    @Test fun unsupportedInputsAreDraftOnly() {
+        // The listener omits both identifiers for choice-only or multiple inputs.
+        val unsupported = reply.copy(resultKey = null, intentId = null)
+        for (action in listOf(unsupported, reply.copy(resultKey = " "), reply.copy(intentId = null))) {
+            val candidate = a.copy(actions = listOf(action))
+            assertEquals(false, selection.publish(listOf(candidate)).single().replyable)
+            assertNull(candidate.remoteInputAction)
+        }
+    }
+
+    @Test fun unsupportedInputDoesNotHideLaterTextReply() {
+        val unsupported = reply.copy(resultKey = null, intentId = null)
+        val text = reply.copy(index = 1)
+        val candidate = a.copy(actions = listOf(unsupported, text))
+        assertEquals(text, candidate.remoteInputAction)
+        assertEquals(true, selection.publish(listOf(candidate)).single().replyable)
+    }
+
     @Test fun reorderKeepsDisplayedTarget() {
         val displayed = listOf(a, b)
         val id = selection.publish(displayed).first().id

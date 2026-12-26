@@ -47,7 +47,7 @@ class NotificationDriver(private val context: Context, private val settings: App
             ?: return DispatchOutcome.Aborted("通知动作已不存在")
         val pendingIntent = realAction.actionIntent ?: return DispatchOutcome.Aborted("缺少回复目标")
         val remoteInputs = realAction.remoteInputs ?: return DispatchOutcome.Aborted("RemoteInput 不可用")
-        val resultKey = remoteInputs.singleOrNull()?.resultKey
+        val resultKey = remoteInputs.singleOrNull()?.takeIf { it.allowFreeFormInput }?.resultKey
             ?: return DispatchOutcome.Aborted("无法确认 RemoteInput resultKey")
         val intent = Intent()
         val results = Bundle().apply { putCharSequence(resultKey, replyText) }

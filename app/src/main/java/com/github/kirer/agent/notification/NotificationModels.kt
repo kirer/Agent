@@ -8,6 +8,10 @@ data class NotificationActionCandidate(
     val intentId: String? = null,
 )
 
+internal fun List<NotificationActionCandidate>.firstTextReply() = firstOrNull {
+    it.hasRemoteInput && !it.resultKey.isNullOrBlank() && !it.intentId.isNullOrBlank() && it.title.isNotBlank()
+}
+
 data class NotificationSummary(val id: String, val packageName: String, val replyable: Boolean)
 
 data class NotificationCandidate(
@@ -21,7 +25,7 @@ data class NotificationCandidate(
     val shortcutId: String? = null,
 ) {
     val remoteInputAction: NotificationActionCandidate?
-        get() = actions.firstOrNull { it.hasRemoteInput }
+        get() = actions.firstTextReply()
 }
 
 sealed interface DispatchOutcome {
