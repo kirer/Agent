@@ -145,25 +145,13 @@ M0 到 M6 全部阶段已完成。最终交付见 docs/final-acceptance.md。
 
 ## 未验证或已知限制
 
-- Android 15 和 HyperOS 专项能力未验证。当前只有 Android 13、MIUI 14 设备。
-- Shizuku 未安装，标记 BLOCKED。
-- Android 13 上 `FLAG_SECURE` 自动识别未验证。截图被阻断，但无障碍树仍可读。
-- 真实第三方通知回复发送未验证，M1 只验证 RemoteInput 元数据。
-- WebView 节点可读只代表当前测试页面和系统 WebView 版本，不代表所有 WebView、Flutter 或 Canvas 页面。
-- GitHub Actions 工作流尚未在远端运行。
-- POSIX 脚本已通过 Git sh 语法检查，尚未在 macOS 或 Linux 实机运行。
-- Room 只有依赖和构建接线，业务 schema 与迁移在 M2 落地。
-- 真实模型网络调用未实现。当前只有 DSH 路由，Android 应用后续使用可配置端点和假网关测试。
-- 远端 Git 仓库尚未配置。
-- `/approvals`、`/skills`、`/memory`、`/profiles`、`/export` 仍为占位卡。
-- 审批、通知和 GUI 执行尚未实现，属于 M3 到 M6。
-- M3 只验证本地测试通知的 RemoteInput 回复，真实第三方 App 回复未验证。
-- `FINANCIAL`、`DESTRUCTIVE` 等高风险动作只有策略单元测试，没有执行实现。
-- M4 的 Echo 判定和规则包回滚只有单元测试，没有真实用户触控时序测量。
-- 规则包签名是 SHA-256 内容摘要占位，不是真实公钥签名。
-- 没有真实第三方 App 适配器；VISION 未接入真实 VLM。
-- M5 的步骤仍由 Mutex 串行，不是并行执行；Echo 用户介入尚未接到 `PAUSED_BY_USER`。
-- 记忆的 `sensitive` 字段已预留，Keystore 加密未实现。
+- **记忆加密**：`/memory` 新增记忆时通过 `MemoryCrypto` 和 Android Keystore 加密，失败时不保存。读取时仍兼容无 `enc:` 前缀的明文，不能据此认定历史记录都已加密。
+- **用户介入**：`EchoWindowTracker` 默认在动作登记后的 1.5 秒内按窗口和事件类型识别回声。有活跃窗口且事件不匹配时，`RuntimeManager` 尝试将 `RUNNING` 或 `RECOVERING` 任务转为 `PAUSED_BY_USER`。没有活跃窗口时，跟踪器忽略事件。
+- **并发执行**：`GraphRunner` 等待前置步骤完成后并发执行就绪步骤，默认最多同时执行 3 步。争用同一 `GUI_FOREGROUND` 锁的操作仍需排队。
+- **审批与配置**：`/approvals` 列出未消费的审批并显示过期时间，列表本身不过滤已过期项。`/profiles` 只展示默认 Profile，使用全局模型和 MCP 配置，未启用热更新与回滚。
+- **通知回复**：没有 `RemoteInput` 时只生成草稿，需手动发送。`NotificationDriver` 提交回复后仍需核对，提交成功不能证明第三方应用已送达。
+- **安全窗口**：虚拟屏上的 `SecureWindow` 检测依赖 Shizuku 授权及 `dumpsys window` 输出中的显示屏编号、窗口标志和可见性字段。检测到可见的受保护窗口时转人工接管。
+- **规则包**：`RuleBundleCodec` 将 `signature` 与内容的 SHA-256 摘要比对，未使用公钥验证发布者身份。
 
 ## 下一步
 
