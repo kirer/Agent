@@ -28,6 +28,16 @@ class SafetyGuardTest {
         }
     }
 
+    @Test fun stepConfirmationOnlyTightensAllowedActions() {
+        val strict = SafetyGuard(confirmEach = setOf(protectedApp))
+        val control = PolicyEngine.ACTION_VIRTUAL_DISPLAY_CONTROL
+        assertEquals(PolicyDecision.REQUIRE_APPROVAL, strict.evaluate(control, false, protectedApp).decision)
+        for (action in listOf(PolicyEngine.ACTION_PAYMENT, "unknown")) {
+            assertEquals(PolicyEngine.evaluate(action), strict.evaluate(action, false, protectedApp))
+        }
+        assertEquals(PolicyDecision.DENY, strict.evaluate(control, true, protectedApp).decision)
+    }
+
     @Test fun permittedPackagesPreserveActionDecisionAndRisk() {
         for (action in listOf(read, PolicyEngine.ACTION_NOTIFICATION_REPLY, PolicyEngine.ACTION_PAYMENT, "unknown")) {
             assertEquals(PolicyEngine.evaluate(action), guard.evaluate(action, false, "example.app"))

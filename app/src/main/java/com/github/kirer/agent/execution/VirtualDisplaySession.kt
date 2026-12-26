@@ -14,6 +14,7 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
 import android.os.Build
+import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.policy.PolicyEngine
 import java.io.File
@@ -94,6 +95,7 @@ class VirtualDisplaySession(
     private val access = VirtualDisplayAccess(
         allowedApps = { settings.allowedApps },
         locked = ::locked,
+        rules = { settings.appRules },
     )
 
     fun permitted(): Boolean {
@@ -285,17 +287,17 @@ class VirtualDisplaySession(
 internal class VirtualDisplayAccess(
     private val allowedApps: () -> Set<String>,
     private val locked: () -> Boolean,
+    private val rules: () -> AppRules = { AppRules() },
 ) {
-    private val guard = SafetyGuard(setOf("com.android.systemui"))
-
     fun permitted(pkg: String): Boolean {
-        // The app access switch is currently the only per-package user policy.
-        val denied = if (pkg in allowedApps()) emptySet() else setOf(pkg)
-        return guard.evaluate(
+        val current = rules()
+        val denied = if (pkg in allowedApps()) current.customDenied else current.customDenied + pkg
+        return SafetyGuard(confirmEach = current.confirmEach).evaluate(
             PolicyEngine.ACTION_VIRTUAL_DISPLAY_CONTROL,
             isLocked = locked(),
             packageName = pkg,
             customDenied = denied,
+            allowProtected = pkg in current.allowProtected,
         ).decision == PolicyDecision.ALLOW
     }
 

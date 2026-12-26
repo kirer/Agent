@@ -6,7 +6,14 @@ import com.github.kirer.agent.policy.PolicyEvaluation
 import com.github.kirer.agent.policy.RiskLevel
 import com.github.kirer.agent.runtime.AppAccess
 
-internal class SafetyGuard(private val builtInProtected: Set<String>) {
+internal class SafetyGuard(
+    private val builtInProtected: Set<String> = DEFAULT_PROTECTED,
+    private val confirmEach: Set<String> = emptySet(),
+) {
+    companion object {
+        val DEFAULT_PROTECTED = setOf("com.android.systemui")
+    }
+
     fun evaluate(
         actionType: String,
         isLocked: Boolean,
@@ -19,6 +26,9 @@ internal class SafetyGuard(private val builtInProtected: Set<String>) {
         ) {
             return PolicyEvaluation(PolicyDecision.DENY, RiskLevel.SECURITY)
         }
-        return PolicyEngine.evaluate(actionType)
+        val result = PolicyEngine.evaluate(actionType)
+        return if (packageName in confirmEach && result.decision == PolicyDecision.ALLOW) {
+            result.copy(decision = PolicyDecision.REQUIRE_APPROVAL)
+        } else result
     }
 }

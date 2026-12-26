@@ -1,5 +1,7 @@
 package com.github.kirer.agent.execution
 
+import com.github.kirer.agent.data.settings.AppRule
+import com.github.kirer.agent.data.settings.AppRules
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,7 +10,36 @@ class VirtualDisplayAccessTest {
     private val app = "example.app"
     private var locked = false
     private val allowed = mutableSetOf(app, "com.android.systemui", "com.android.settings")
-    private val access = VirtualDisplayAccess({ allowed }, { locked })
+    private var rules = AppRules()
+    private val access = VirtualDisplayAccess({ allowed }, { locked }, { rules })
+
+    @Test fun denyOverridesGrantUntilRuleIsRestored() {
+        rules = rules.withRule(app, AppRule.DENY)
+        assertFalse(dispatched(app))
+        rules = rules.withRule(app, AppRule.NORMAL)
+        assertTrue(dispatched(app))
+    }
+
+    @Test fun protectedExceptionIsPackageScopedAndCannotOverrideDenialOrRevocation() {
+        val system = "com.android.systemui"
+        rules = AppRules(allowProtected = setOf(app))
+        assertFalse(dispatched(system))
+        rules = AppRules(allowProtected = setOf(system))
+        assertTrue(dispatched(system))
+        rules = rules.withRule(system, AppRule.DENY)
+        assertFalse(dispatched(system))
+        allowed.remove(system)
+        rules = rules.withRule(system, AppRule.NORMAL)
+        assertFalse(dispatched(system))
+    }
+
+    @Test fun ordinaryGrantDoesNotCountAsStepApproval() {
+        rules = rules.withRule(app, AppRule.CONFIRM)
+        assertFalse(dispatched(app))
+        assertFalse(dispatched(app))
+        rules = rules.withRule(app, AppRule.NORMAL)
+        assertTrue(dispatched(app))
+    }
 
     private fun dispatched(pkg: String): Boolean {
         var sent = false

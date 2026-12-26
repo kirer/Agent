@@ -14,6 +14,27 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+internal enum class AppRule(val label: String) {
+    DENY("不碰"), CONFIRM("每步确认"), NORMAL("照常")
+}
+
+internal data class AppRules(
+    val customDenied: Set<String> = emptySet(),
+    val confirmEach: Set<String> = emptySet(),
+    val allowProtected: Set<String> = emptySet(),
+) {
+    fun rule(pkg: String) = when (pkg) {
+        in customDenied -> AppRule.DENY
+        in confirmEach -> AppRule.CONFIRM
+        else -> AppRule.NORMAL
+    }
+
+    fun withRule(pkg: String, rule: AppRule) = copy(
+        customDenied = if (rule == AppRule.DENY) customDenied + pkg else customDenied - pkg,
+        confirmEach = if (rule == AppRule.CONFIRM) confirmEach + pkg else confirmEach - pkg,
+    )
+}
+
 enum class ThemeMode {
     SYSTEM,
     LIGHT,
@@ -60,6 +81,22 @@ class AppSettings(context: Context) {
     var allowedApps: Set<String>
         get() = prefs.getStringSet("allowed_apps", emptySet()).orEmpty().toSet()
         set(value) { prefs.edit().putStringSet("allowed_apps", value).apply() }
+
+    internal var appRules: AppRules
+        get() = synchronized(prefs) {
+            AppRules(
+                prefs.getStringSet("custom_denied", null).orEmpty().toSet(),
+                prefs.getStringSet("confirm_each", null).orEmpty().toSet(),
+                prefs.getStringSet("allow_protected", null).orEmpty().toSet(),
+            )
+        }
+        set(value) = synchronized(prefs) {
+            prefs.edit()
+                .putStringSet("custom_denied", value.customDenied)
+                .putStringSet("confirm_each", value.confirmEach)
+                .putStringSet("allow_protected", value.allowProtected)
+                .apply()
+        }
 
     var dailyTokens: Int
         get() = prefs.getInt("daily_tokens", 100000)
