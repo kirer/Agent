@@ -97,6 +97,12 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 内容：`TakeoverDecider` 之前是死代码（从未被调用）。现于虚拟屏读取（搜索/导航/浏览器）后调用 `TakeoverDecider.decide`：命中登录/验证码/支付/CAPTCHA/FLAG_SECURE → 交还用户（`manual=true` + 提示文案），交还后重读。
 - 验收：104 项单测（+3）0 失败。未真机端到端验。
 
+## T13 job_traces 操作记录接上（2026-12-27）
+
+- 文件：`orchestrator/OrchestratorAgent.kt`、`GraphTest.kt`
+- 内容：`job_traces` 表之前从未被写入（`appendJobTrace` 无调用方）。现普通步骤与 WRITE 分支都写一条：只记操作类型固定摘要（处理文本/查询信息/操作应用/安排提醒/写入外部服务）+ 开始/跳过状态，**不含屏幕原文、输入参数**；TTL 24h。
+- 验收：105 项单测（+1）0 失败。未真机 Room 读写验证。
+
 ## 还不完成
 
 - 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
