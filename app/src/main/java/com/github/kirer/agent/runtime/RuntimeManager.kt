@@ -4,6 +4,7 @@ import android.content.Context
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.orchestrator.*
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import com.github.kirer.agent.domain.TaskBudget
@@ -116,16 +117,13 @@ class RuntimeManager(
             if (!repository.transition(jobId, setOf(TaskStatus.QUEUED, TaskStatus.PAUSED_BY_USER,
                     TaskStatus.CHECKPOINTED, TaskStatus.RECOVERING), TaskStatus.RUNNING, "正在处理…")) return@launch
             val result = try {
-                whileScreenOn(context::observeScreenOff) {
+                runScreenTask(context::observeScreenOff, repository::transition, jobId) {
                     withTimeoutOrNull(900000) {
                         TaskIdleTimeout(android.os.SystemClock::elapsedRealtime).run {
                             assistant.execute(jobId, task.goal, approved)
                         }
                     }
                 } ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
-            } catch (e: ScreenOff) {
-                repository.transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, e.message.orEmpty())
-                return@launch
             } catch (_: BudgetReached) {
                 repository.transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.PAUSED_BY_USER, "当日模型预算已用完，请调整预算或明天继续。")
                 return@launch
@@ -150,4 +148,19 @@ class RuntimeManager(
         foregroundChange?.invoke(true)
         job.start()
     }
+}
+
+internal suspend fun <T> runScreenTask(
+    observe: (() -> Unit) -> () -> Unit,
+    transition: suspend (String, Set<TaskStatus>, TaskStatus, String) -> Boolean,
+    jobId: String,
+    block: suspend () -> T,
+): T = try {
+    whileScreenOn(observe, block)
+} catch (e: CancellationException) {
+    // Explicit pause/cancel persists first. An old job must not cancel a resumed run.
+    currentCoroutineContext().ensureActive()
+    val summary = if (e is ScreenOff) e.message.orEmpty() else "执行已中断，任务已取消。"
+    transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, summary)
+    throw e
 }
