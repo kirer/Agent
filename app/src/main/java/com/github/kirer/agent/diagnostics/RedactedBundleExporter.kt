@@ -19,6 +19,10 @@ sealed interface ExportResult {
 }
 
 object RedactedBundleExporter {
+    internal const val REDACTION_NOTICE =
+        "包含精确导出时间、应用名称、包名、应用版本、设备厂商和型号、Android 版本及 API 级别，" +
+            "以及计数、任务状态、能力状态和虚拟屏策略。不含消息正文、回复文本、token 或凭据。"
+
     suspend fun export(context: Context, repository: AgentRepository): ExportResult =
         writeBundle({ context.filesDir }) { buildReport(context, repository) }
 
@@ -84,7 +88,7 @@ object RedactedBundleExporter {
             .put("taskStatuses", JSONObject(statuses.toMap()))
             .put("capabilitySummary", JSONObject(capability))
             .put("virtualDisplayDecision", "used in production for search tasks; strict flags on API 35+ with ADD_TRUSTED_DISPLAY, otherwise compatibility flags without focus isolation")
-            .put("redaction", "counts and status summaries only; no message text, reply text, tokens or credentials")
+            .put("redaction", REDACTION_NOTICE)
         return json.toString(2)
     }
 }

@@ -519,7 +519,7 @@ class SessionActionDispatcher(
             is ExportResult.Success -> repository.appendControlCard(
                 "EXPORT",
                 "诊断导出",
-                listOf("文件: ${result.fileName}", "大小: ${result.bytes} 字节", "已脱敏，不含消息正文、回复文本、token 或凭据"),
+                listOf("文件: ${result.fileName}", "大小: ${result.bytes} 字节", RedactedBundleExporter.REDACTION_NOTICE),
             )
             is ExportResult.Failure -> repository.appendControlCard("EXPORT", "诊断导出失败", listOf(result.reason))
         }

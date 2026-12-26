@@ -13,6 +13,15 @@ import java.io.File
 class RedactedBundleExporterTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun redactionNoticeDisclosesMetadataAndExclusions() {
+        val notice = RedactedBundleExporter.REDACTION_NOTICE
+        val disclosures = listOf(
+            "精确导出时间", "应用名", "包名", "应用版本", "设备厂商", "型号", "Android 版本", "API 级别",
+            "计数", "任务状态", "能力状态", "虚拟屏策略", "不含消息正文、回复文本、token 或凭据",
+        )
+        disclosures.forEach { assertTrue("缺少披露项 $it", notice.contains(it)) }
+    }
+
     @Test fun blockedDirectoryReturnsFailure() = runBlocking {
         val blocker = temp.newFile("exports")
         val result = RedactedBundleExporter.writeBundle({ temp.root }) { "{}" }
