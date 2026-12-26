@@ -203,3 +203,8 @@ Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug 
 
 - **T29**：T25 的 recheckPage 在 Shizuku 权限丢失时 SecureWindow.onDisplay() 返回 false 会放行 → 改为检查失败阻止派发。133 项单测。
 - **T30**（ec3311a）：审批后触发人工接管 → awaitTakeover 返回 true → 抛 StepInvalid → 任务直接失败。新增 ReobserveAfterTakeover 信号，交还后废弃旧审批重观察。133 项单测。
+
+## T31–T32 第四轮 codex-review 修复（2026-12-27）
+
+- **T31**：浏览器交还后观察循环没统一用 ScreenRoute.safe()，敏感页（确认订单/转账）可能继续提取 → ScreenControl.awaitTakeover() 统一判定。133 项单测。
+- **T32**（4ca4ba1）：T29 无条件要 Shizuku 权限误伤 Debug 自有测试应用 → 仅 Debug + 本应用包名完全匹配才豁免；跨应用严格阻断。135 项单测。
