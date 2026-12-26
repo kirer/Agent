@@ -145,14 +145,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
     BackHandler(page != null) { back() }
     Atmosphere {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize().systemBarsPadding().imePadding()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                RoundAction(Symbol.Back, when (page) { null -> "返回会话"; Destination.ACCESS -> "返回权限管理"; else -> "返回设置" }) {
+            if (page != Destination.ACCESS) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                RoundAction(Symbol.Back, if (page == null) "返回会话" else "返回设置") {
                     back()
                 }
                 Text(page?.title ?: "设置", Modifier.align(Alignment.Center), fontWeight = FontWeight.SemiBold)
             }
             states.SaveableStateProvider(page?.name ?: "index") {
-                if (page == Destination.ACCESS) AppAccessPage(settings)
+                if (page == Destination.ACCESS) AppAccessPage(settings, ::back)
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val selected = page

@@ -1,5 +1,17 @@
 package com.github.kirer.agent.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import com.github.kirer.agent.ui.theme.Glyph
+import com.github.kirer.agent.ui.theme.RoundAction
+import com.github.kirer.agent.ui.theme.Symbol
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun AppAccessPage(settings: AppSettings) {
+internal fun AppAccessPage(settings: AppSettings, back: () -> Unit) {
     val context = LocalContext.current
     var grants by remember { mutableStateOf(settings.allowedApps) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -50,18 +62,61 @@ internal fun AppAccessPage(settings: AppSettings) {
     val listState = rememberLazyListState()
     LaunchedEffect(query, onlyAllowed) { listState.scrollToItem(0) }
     val c = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("仅允许助理在虚拟屏中操作所选应用。关闭后立即停止该应用的虚拟屏任务。高风险操作仍需确认。",
-            color = c.secondary, fontSize = 13.sp, lineHeight = 20.sp)
-        OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-            placeholder = { Text("搜索应用名或包名") }, trailingIcon = {
-                if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("清除") }
-            })
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(!onlyAllowed, { onlyAllowed = false }, label = { Text("全部") })
-            FilterChip(onlyAllowed, { onlyAllowed = true }, label = { Text("已允许 · ${grants.size}") })
+    var menu by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    fun endSearch() {
+        focus.clearFocus()
+        searching = false
+        query = ""
+    }
+    BackHandler(searching) { endSearch() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        RoundAction(Symbol.Back, if (searching) "退出搜索" else "返回权限管理") {
+            if (searching) endSearch() else back()
         }
+        if (searching) {
+            OutlinedTextField(query, { query = it }, singleLine = true,
+                modifier = Modifier.weight(1f).focusRequester(requester),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                placeholder = { Text(if (onlyAllowed) "搜索已允许的应用" else "搜索应用名或包名", fontSize = 14.sp) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                trailingIcon = {
+                    if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("清除") }
+                })
+            LaunchedEffect(Unit) { requester.requestFocus() }
+        } else {
+            Text(Destination.ACCESS.title, Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+        }
+        Box {
+            RoundAction(Symbol.More, "应用列表菜单") { menu = true }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.widthIn(min = 184.dp)) {
+                DropdownMenuItem(text = { Text("搜索") }, leadingIcon = { Glyph(Symbol.Search) }, onClick = {
+                    menu = false
+                    if (searching) requester.requestFocus() else searching = true
+                })
+                HorizontalDivider(color = c.outlineVariant)
+                for (allowed in listOf(false, true)) {
+                    DropdownMenuItem(
+                        text = { Text(if (allowed) "已允许 · ${grants.size}" else "全部") },
+                        leadingIcon = {
+                            if (onlyAllowed == allowed) Glyph(Symbol.Check, "当前范围", c.primary)
+                            else Spacer(Modifier.size(19.dp))
+                        },
+                        onClick = { onlyAllowed = allowed; menu = false }
+                    )
+                }
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!searching) Text(
+            if (onlyAllowed) "仅显示已允许的应用 · ${grants.size} 个"
+            else "仅允许助理在虚拟屏中操作所选应用。关闭后立即停止该应用的虚拟屏任务。高风险操作仍需确认。",
+            color = c.secondary, fontSize = 13.sp, lineHeight = 20.sp)
         when {
             apps == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             matches.isEmpty() -> Text(if (query.isNotBlank()) "没有匹配的应用" else "尚未允许任何应用", color = c.secondary)

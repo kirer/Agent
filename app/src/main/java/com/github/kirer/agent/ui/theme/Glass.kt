@@ -25,6 +25,7 @@ val ColorScheme.positive get() = if (night) Color(0xFF73DEB7) else Color(0xFF147
 val ColorScheme.amber get() = if (night) Color(0xFFF4C87B) else Color(0xFF91550C)
 
 enum class Symbol(val d: String) {
+    More("M12 5v.6M12 11.7v.6M12 18.4v.6"),
     Search("M19 10.5a8 8 0 1 1-16 0a8 8 0 1 1 16 0M16.5 16.5L22 22"),
     Insert("M6 18L18 6M7 6H18V17"),
     Copy("M9 9H21V21H9ZM5 15H3V3H15V5"),
