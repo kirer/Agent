@@ -198,3 +198,8 @@ Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug 
 | T21 取消后状态 | 内存库父任务进入 RUNNING，在 runScreenTask → GraphRunner 中关闭 ScreenControl 再 begin，捕获 Display closed 取消异常。回读父任务和唯一对应任务卡均为 CANCELLED，卡片无 RUNNING 或内部异常信息。 |
 
 未复现三个旧故障。MIUI 初始化独立探针时报告 theme_compatibility.xml 缺失（ENOENT），两轮均继续完成。已清理设备临时 DEX。未点击真实审批、操作第三方应用或从设置撤权，未覆盖完整 UI 链路及 T22–T27 的独立真机场景。
+
+## T29–T30 第三轮 codex-review 修复（2026-12-27）
+
+- **T29**：T25 的 recheckPage 在 Shizuku 权限丢失时 SecureWindow.onDisplay() 返回 false 会放行 → 改为检查失败阻止派发。133 项单测。
+- **T30**（ec3311a）：审批后触发人工接管 → awaitTakeover 返回 true → 抛 StepInvalid → 任务直接失败。新增 ReobserveAfterTakeover 信号，交还后废弃旧审批重观察。133 项单测。
