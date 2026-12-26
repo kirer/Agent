@@ -37,10 +37,6 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             .groupBy { parents[it.jobId] }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    fun stopTask(jobId: String) {
-        viewModelScope.launch { container.runtimeManager.cancelTask(jobId) }
-    }
-
     private val busyState = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = busyState
 

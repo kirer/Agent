@@ -30,10 +30,21 @@ class VirtualDisplaySession(
         val active = kotlinx.coroutines.flow.MutableStateFlow<VirtualDisplaySession?>(null)
     }
 
+    private var attached: android.view.Surface? = null
+
     @Synchronized
-    fun preview(surface: android.view.Surface?) {
+    fun preview(surface: android.view.Surface) {
         val current = display ?: return
-        if (active.value === this) current.surface = surface ?: reader?.surface
+        if (active.value !== this || !surface.isValid) return
+        current.surface = surface
+        attached = surface
+    }
+
+    @Synchronized
+    fun detach(surface: android.view.Surface) {
+        if (attached !== surface) return
+        attached = null
+        display?.surface = reader?.surface
     }
 
     val control = ScreenControl()
@@ -154,6 +165,7 @@ class VirtualDisplaySession(
     fun stop() {
         active.compareAndSet(this, null)
         control.close()
+        attached = null
         Handler(Looper.getMainLooper()).post { fixture?.dismiss(); fixture = null }
         display?.release()
         display = null

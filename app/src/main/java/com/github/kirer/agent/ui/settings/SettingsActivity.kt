@@ -52,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -122,8 +124,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var providerStatus by remember { mutableStateOf("") }
     var smsStatus by remember { mutableStateOf("") }
     var mcpServers by remember { mutableStateOf(settings.mcpServers()) }
-    var mcpName by remember { mutableStateOf("") }
-    var mcpUrl by remember { mutableStateOf("") }
     var learn by remember { mutableStateOf(settings.autoRecall) }
     var daily by remember { mutableStateOf(settings.dailyTokens.toString()) }
     var apps by remember { mutableStateOf(settings.allowedApps.joinToString(", ")) }
@@ -138,216 +138,138 @@ private fun SettingsScreen(onBack: () -> Unit) {
         }
         used = container.repository.tokensSince(midnight.timeInMillis)
     }
+    var page by rememberSaveable { mutableStateOf<Destination?>(null) }
+    val states = rememberSaveableStateHolder()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun go(next: Destination?) {
+        focus.clearFocus()
+        page = next
+    }
+    BackHandler(page != null) { go(null) }
+    var screenState by remember { mutableStateOf("") }
+    androidx.lifecycle.compose.LifecycleResumeEffect(page) {
+        screenState = when {
+            !ShizukuBridge.ping() -> "未连接"
+            !ShizukuBridge.hasPermission() -> "未授权"
+            !com.github.kirer.agent.accessibility.AgentAccessibilityService.connected -> "需开启无障碍"
+            else -> "已就绪"
+        }
+        onPauseOrDispose { }
+    }
     Atmosphere {
-        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize()
-            .windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize().systemBarsPadding().imePadding()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                RoundAction(Symbol.Back, "返回会话", onBack)
-                Text("设置", Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium)
-            }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                Glass(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            com.github.kirer.agent.ui.session.Orb(44.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text("个人助理", style = MaterialTheme.typography.titleMedium)
-                                Text(if (apiKey.isBlank()) "模型待配置" else modelName, color = palette.secondary, fontSize = 13.sp)
-                            }
-                        }
-                        HorizontalDivider(color = palette.outlineVariant)
-                        Text("外观", style = MaterialTheme.typography.titleSmall)
-                        Row(Modifier.fillMaxWidth().background(palette.primary.copy(alpha = .07f), CircleShape).padding(3.dp)) {
-                            listOf(ThemeMode.SYSTEM to "跟随系统", ThemeMode.LIGHT to "浅色", ThemeMode.DARK to "深色").forEach { (mode, label) ->
-                                val active = themeMode == mode
-                                Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(CircleShape)
-                                    .background(if (active) palette.surfaceVariant else Color.Transparent)
-                                    .selectable(active, role = Role.RadioButton) { settings.setThemeMode(mode) },
-                                    contentAlignment = Alignment.Center) {
-                                    Text(label, color = if (active) palette.primary else palette.onSurfaceVariant, fontSize = 13.sp)
-                                }
-                            }
-                        }
-                    }
+                RoundAction(Symbol.Back, if (page == null) "返回会话" else "返回设置") {
+                    if (page == null) onBack() else go(null)
                 }
-                Group(Symbol.Skill, "模型服务", if (apiKey.isBlank()) "尚未配置密钥" else "网关、模型与连接测试") {
-                    OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("基础地址") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        apiKey,
-                        { apiKey = it },
-                        label = { Text("API 密钥") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(modelName, { modelName = it }, label = { Text("模型") }, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = visionEnabled, onCheckedChange = { visionEnabled = it })
-                        Text("支持视觉输入")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = useRealProvider, onCheckedChange = { useRealProvider = it })
-                        Text("使用真实模型提供商")
-                    }
-                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                            settings.saveModelConfig(
-                                ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, useRealProvider),
+                Text(page?.title ?: "设置", Modifier.align(Alignment.Center), fontWeight = FontWeight.SemiBold)
+            }
+            states.SaveableStateProvider(page?.name ?: "index") {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val selected = page
+                    if (selected != null) DetailHeading(selected)
+                    when (selected) {
+                        null -> SettingsIndex(themeMode, modelName, apiKey.isNotBlank(), mcpServers.count { it.enabled },
+                            learn, screenState, used, ::go)
+                        Destination.THEME -> ThemeOptions(themeMode, settings::setThemeMode)
+                        Destination.MODEL -> Panel("连接配置") {
+                            OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("基础地址") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(
+                                apiKey,
+                                { apiKey = it },
+                                label = { Text("API 密钥") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            providerStatus = "已保存"
-                    }) { Text("保存配置") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                            scope.launch {
-                                providerStatus = runProviderTest(
-                                    ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, true),
-                                    withImage = false,
-                                )
-                            }
-                        }) { Text("文本测试") }
-                        OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                            scope.launch {
-                                providerStatus = runProviderTest(
-                                    ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, true),
-                                    withImage = true,
-                                )
-                            }
+                            OutlinedTextField(modelName, { modelName = it }, label = { Text("模型") }, modifier = Modifier.fillMaxWidth())
+                            Toggle("视觉输入", "仅在模型支持图片时开启", visionEnabled) { visionEnabled = it }
+                            Toggle("启用模型服务", "关闭后不发送模型请求", useRealProvider) { useRealProvider = it }
+                            Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                                    settings.saveModelConfig(
+                                        ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, useRealProvider),
+                                    )
+                                    providerStatus = "已保存"
+                            }) { Text("保存配置") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                                    scope.launch {
+                                        providerStatus = runProviderTest(
+                                            ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, true),
+                                            withImage = false,
+                                        )
+                                    }
+                                }) { Text("文本测试") }
+                                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                                    scope.launch {
+                                        providerStatus = runProviderTest(
+                                            ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, true),
+                                            withImage = true,
+                                        )
+                                    }
                         }) { Text("视觉测试") }
                     }
                     if (providerStatus.isNotBlank()) Text(providerStatus, style = MaterialTheme.typography.bodySmall)
-                }
-                Group(Symbol.Tool, "MCP 工具", "已启用 ${mcpServers.count { it.enabled }} 个服务") {
-                    Text("只添加可信的 HTTPS 服务。自动发现只读工具，执行前在会话内核对参数和回退应用。", style = MaterialTheme.typography.bodySmall)
-                    if (mcpServers.isEmpty()) {
-                        Text("暂无 MCP 服务器", style = MaterialTheme.typography.bodySmall)
-                    }
-                    mcpServers.forEach { server ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(server.writable, { writable ->
-                                mcpServers = mcpServers.map { if (it.id == server.id) it.copy(writable = writable) else it }
-                                settings.saveMcpServers(mcpServers)
-                            })
-                            Text("允许 ${server.name} 写入笔记、任务、日程（每次确认）")
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = server.enabled,
-                                onCheckedChange = { enabled ->
-                                    mcpServers = mcpServers.map { if (it.id == server.id) it.copy(enabled = enabled) else it }
-                                    settings.saveMcpServers(mcpServers)
-                                },
-                            )
-                            Text("${server.name} · ${server.url}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Destination.MCP -> ServerPage(mcpServers) {
+                            mcpServers = it
+                            settings.saveMcpServers(it)
+                        }
+                        Destination.MEMORY -> {
+                            Panel("自动记忆") {
+                                Toggle("提取偏好", "从对话中识别偏好，回答时参考相关内容", learn) {
+                                    learn = it
+                                    settings.autoRecall = it
+                                }
+                            }
+                            MemoryPage(container)
+                        }
+                        Destination.SKILLS -> SkillPage(container)
+                        Destination.USAGE -> Panel("今日已用 ${"%,d".format(used)} Token") {
+                            val limit = daily.toIntOrNull()?.coerceAtLeast(1) ?: settings.dailyTokens
+                            LinearProgressIndicator(progress = { (used.toFloat() / limit).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
+                            OutlinedTextField(daily, { daily = it.filter(Char::isDigit).take(8) },
+                                label = { Text("每日 Token 预算") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                daily.toIntOrNull()?.let { settings.dailyTokens = it }
+                                daily = settings.dailyTokens.toString()
+                                Toast.makeText(context, "预算已保存", Toast.LENGTH_SHORT).show()
+                            }) { Text("保存预算") }
+                        }
+                        Destination.DISPLAY -> Panel("Shizuku · $screenState") {
+                            Text("控制第三方应用需要开启无障碍服务，并启动和授权 Shizuku。", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = {
+                                if (ShizukuBridge.ping()) ShizukuBridge.requestPermission(1001)
+                                else Toast.makeText(context, "请先启动 Shizuku", Toast.LENGTH_SHORT).show()
+                            }) { Text("请求 Shizuku 权限") }
+                            OutlinedTextField(apps, { apps = it }, label = { Text("额外应用包名，用逗号分隔") })
                             TextButton(onClick = {
-                                mcpServers = mcpServers.filterNot { it.id == server.id }
-                                settings.saveMcpServers(mcpServers)
-                            }) { Text("删除") }
+                                settings.allowedApps = apps.split(',', '，').map { it.trim() }.filter { it.matches(Regex("[a-zA-Z0-9_.]+")) }.take(16).toSet()
+                                apps = settings.allowedApps.joinToString(", ")
+                            }) { Text("保存应用范围") }
+                        }
+                        Destination.PERMISSIONS -> PermissionSection(context)
+                        Destination.TEST -> if (com.github.kirer.agent.BuildConfig.DEBUG) Panel("模拟通知") {
+                            Text("模拟短信通知只写入本地文件，不申请短信权限、不调用短信发送。", style = MaterialTheme.typography.bodySmall)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = {
+                                    val ok = ProbeNotifications.postSmsRemoteInputTest(context)
+                                    smsStatus = if (ok) "已发布模拟短信通知" else "发布失败（需通知权限）"
+                                }) { Text("发布模拟短信") }
+                                OutlinedButton(onClick = {
+                                    val ok = ProbeNotifications.sendSmsRemoteInputReply(context, "sms-remote-test")
+                                    smsStatus = if (ok) "已写入 RemoteInput 回复" else "RemoteInput 写入失败"
+                                }) { Text("写入 RemoteInput 回复") }
+                                OutlinedButton(onClick = {
+                                    ProbeNotifications.cancelSmsTestNotification(context)
+                                    smsStatus = "已取消模拟短信通知"
+                                }) { Text("取消") }
+                            }
+                            if (smsStatus.isNotBlank()) Text(smsStatus, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    OutlinedTextField(mcpName, { mcpName = it }, label = { Text("MCP 名称") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(mcpUrl, { mcpUrl = it }, label = { Text("MCP 地址") }, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        if (mcpName.isNotBlank() && mcpUrl.isNotBlank()) {
-                            val added = McpServerConfig(UUID.randomUUID().toString(), mcpName.trim(), mcpUrl.trim(), true)
-                            mcpServers = mcpServers + added
-                            settings.saveMcpServers(mcpServers)
-                            mcpName = ""
-                            mcpUrl = ""
-                        }
-                    }) { Text("添加 MCP 服务器") }
-                }
-                Group(Symbol.Memory, "记忆与用量", "今日已用 ${"%,d".format(used)} Token") {
-                    val limit = daily.toIntOrNull()?.coerceAtLeast(1) ?: settings.dailyTokens
-                    LinearProgressIndicator(progress = { (used.toFloat() / limit).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("自动提取偏好", Modifier.weight(1f))
-                        Switch(learn, { learn = it; settings.autoRecall = it })
-                    }
-                    Text("从你的陈述中提取偏好，回答时允许模型参考相关记忆。", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(daily, { daily = it.filter(Char::isDigit).take(8) },
-                        label = { Text("每日 Token 预算") }, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        daily.toIntOrNull()?.let { settings.dailyTokens = it }
-                        daily = settings.dailyTokens.toString()
-                        Toast.makeText(context, "预算已保存", Toast.LENGTH_SHORT).show()
-                    }) { Text("保存预算") }
-                }
-                var screenState by remember { mutableStateOf("") }
-                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-                    screenState = when {
-                        !ShizukuBridge.ping() -> "Shizuku 未连接"
-                        !ShizukuBridge.hasPermission() -> "Shizuku 未授权"
-                        !com.github.kirer.agent.accessibility.AgentAccessibilityService.connected -> "需要开启无障碍"
-                        else -> "已就绪 · 可手动接管"
-                    }
-                    onPauseOrDispose { }
-                }
-                Group(Symbol.Screen, "虚拟屏", screenState) {
-                    Text("控制第三方应用需要开启无障碍服务，并启动和授权 Shizuku。", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        if (ShizukuBridge.ping()) ShizukuBridge.requestPermission(1001)
-                        else Toast.makeText(context, "请先启动 Shizuku", Toast.LENGTH_SHORT).show()
-                    }) { Text("请求 Shizuku 权限") }
-                    OutlinedTextField(apps, { apps = it }, label = { Text("额外应用包名，用逗号分隔") })
-                    TextButton(onClick = {
-                        settings.allowedApps = apps.split(',', '，').map { it.trim() }.filter { it.matches(Regex("[a-zA-Z0-9_.]+")) }.take(16).toSet()
-                        apps = settings.allowedApps.joinToString(", ")
-                    }) { Text("保存应用范围") }
-                }
-                Group(Symbol.Lock, "系统权限", "无障碍、通知监听与提醒") { PermissionSection(context) }
-                if (com.github.kirer.agent.BuildConfig.DEBUG) {
-                    Group(Symbol.Doctor, "调试工具", "本地模拟通知") {
-                        Text("模拟短信通知只写入本地文件，不申请短信权限、不调用短信发送。", style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = {
-                                val ok = ProbeNotifications.postSmsRemoteInputTest(context)
-                                smsStatus = if (ok) "已发布模拟短信通知" else "发布失败（需通知权限）"
-                            }) { Text("发布模拟短信") }
-                            OutlinedButton(onClick = {
-                                val ok = ProbeNotifications.sendSmsRemoteInputReply(context, "sms-remote-test")
-                                smsStatus = if (ok) "已写入 RemoteInput 回复" else "RemoteInput 写入失败"
-                            }) { Text("写入 RemoteInput 回复") }
-                            OutlinedButton(onClick = {
-                                ProbeNotifications.cancelSmsTestNotification(context)
-                                smsStatus = "已取消模拟短信通知"
-                            }) { Text("取消") }
-                        }
-                        if (smsStatus.isNotBlank()) Text(smsStatus, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun Group(icon: Symbol, title: String, subtitle: String, body: @Composable ColumnScope.() -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val palette = MaterialTheme.colorScheme
-    Glass(Modifier.fillMaxWidth()) {
-        Column {
-            val tone = when (icon) {
-                Symbol.Memory, Symbol.Screen -> palette.positive
-                Symbol.Lock -> palette.amber
-                else -> palette.primary
-            }
-            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(36.dp).background(tone.copy(alpha = .11f), CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(icon, tint = tone)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    Text(subtitle, fontSize = 12.sp, lineHeight = 17.sp, color = palette.onSurfaceVariant, maxLines = 2)
-                }
-                Box(Modifier.rotate(if (open) 90f else 0f)) { Glyph(Symbol.Next, if (open) "收起" else "展开", palette.secondary, 15) }
-            }
-            AnimatedVisibility(open) {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = palette.outlineVariant)
-                    body()
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
@@ -372,15 +294,19 @@ private fun PermissionSection(context: Context) {
     val accessibility = context.getSystemService(AccessibilityManager::class.java)
         ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
         ?.any { it.resolveInfo.serviceInfo.packageName == context.packageName } == true
-    Text("通知权限: ${if (notificationPermission) "已授权" else "未授权"}")
-    Text("通知监听: ${if (listener) "已授权" else "未授权"}")
-    Text("无障碍服务: ${if (accessibility) "已开启" else "未开启"}")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(onClick = {
-            if (Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }) { Text("通知权限") }
-        OutlinedButton(onClick = { openSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }) { Text("通知监听") }
-        OutlinedButton(onClick = { openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) }) { Text("无障碍") }
+    androidx.compose.runtime.key(refresh) {
+        PermissionLink("无障碍服务", "读取界面并在虚拟屏中操作", accessibility) {
+            openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }
+        PermissionLink("通知监听", "识别可处理的通知和回复入口", listener) {
+            openSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        }
+        PermissionLink("发送通知", "显示任务状态和提醒", notificationPermission) {
+            if (!notificationPermission && Build.VERSION.SDK_INT >= 33)
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}")))
+        }
     }
 }
 

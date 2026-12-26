@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import com.github.kirer.agent.ui.theme.*
 import com.github.kirer.agent.ui.theme.Symbol
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -69,82 +70,107 @@ internal fun ResultBody(summary: String, job: String) {
 internal fun ScreenControls(jobId: String, stop: (String) -> Unit) {
     val live by VirtualDisplaySession.active.collectAsStateWithLifecycle()
     val screen = live?.takeIf { it.owner == jobId } ?: return
-    var open by remember(screen) { mutableStateOf(false) }
-    val manual by screen.control.manual.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var busy by remember(screen) { mutableStateOf(false) }
-    var failed by remember(screen) { mutableStateOf(false) }
-    fun toggleControl() {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try {
-                if (manual) screen.control.handBack() else screen.control.take()
-                failed = false
-            } finally { busy = false }
+    key(screen) {
+        var open by remember(screen) { mutableStateOf(false) }
+        val manual by screen.control.manual.collectAsStateWithLifecycle()
+        val scope = rememberCoroutineScope()
+        var busy by remember(screen) { mutableStateOf(false) }
+        var failed by remember(screen) { mutableStateOf(false) }
+        fun toggleControl() {
+            if (busy) return
+            busy = true
+            scope.launch {
+                try {
+                    if (manual) screen.control.handBack() else screen.control.take()
+                    failed = false
+                } finally { busy = false }
+            }
         }
-    }
-    Row {
-        TextButton(onClick = { open = true }) { Text(if (manual) "接管中 · 返回虚拟屏" else "打开虚拟屏") }
-        TextButton(enabled = !busy, onClick = { if (!manual) open = true; toggleControl() }) {
-            Text(if (manual) "交还子 Agent" else "手动接管")
-        }
-    }
-    if (open) Dialog(onDismissRequest = { open = false },
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().padding(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { open = false }) { Text("退出预览") }
-                    FilledTonalButton(enabled = !busy, onClick = { toggleControl() }) {
+        Glass(Modifier.fillMaxWidth(), 22) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(90.dp).aspectRatio(1080f / 2400f)
+                    .background(androidx.compose.ui.graphics.Color.Black)
+                    .clickable(onClickLabel = "放大虚拟屏") { open = true }) {
+                    if (!open) AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
+                        SurfaceView(context).apply {
+                            setSecure(true)
+                            holder.setFixedSize(1080, 2400)
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) = screen.preview(holder.surface)
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                override fun surfaceDestroyed(holder: SurfaceHolder) = screen.detach(holder.surface)
+                            })
+                        }
+                    })
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("虚拟屏", fontWeight = FontWeight.SemiBold)
+                    Text(if (manual) "已接管 · 子任务暂停" else "实时画面 · 自动执行", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.secondary)
+                    FilledTonalButton(onClick = { open = true }) { Text("放大查看") }
+                    TextButton(enabled = !busy, onClick = { if (!manual) open = true; toggleControl() }) {
                         Text(if (manual) "交还子 Agent" else "手动接管")
                     }
-                    TextButton(onClick = { open = false; stop(jobId) }) { Text("停止任务") }
                 }
-                AndroidView(modifier = Modifier.weight(1f).aspectRatio(1080f / 2400f)
-                    .align(androidx.compose.ui.Alignment.CenterHorizontally), factory = { context ->
-                    SurfaceView(context).apply {
-                        setSecure(true)
-                        var x = 0
-                        var y = 0
-                        var started = 0L
-                        var valid = false
-                        setOnTouchListener { view, event ->
-                            if (!screen.control.manual.value || busy) return@setOnTouchListener false
-                            val px = (event.x * 1080 / view.width).toInt()
-                            val py = (event.y * 2400 / view.height).toInt()
-                            when (event.actionMasked) {
-                                MotionEvent.ACTION_DOWN -> {
-                                    x = px; y = py; started = event.eventTime; valid = true
-                                }
-                                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> valid = false
-                                MotionEvent.ACTION_UP -> if (valid) {
-                                    valid = false
-                                    busy = true
-                                    val duration = event.eventTime - started
-                                    scope.launch {
-                                        try { failed = !screen.gesture(x, y, px, py, duration) }
-                                        finally { busy = false }
+            }
+        }
+        if (open) Dialog(onDismissRequest = { open = false },
+            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.safeDrawingPadding().padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { open = false }) { Text("退出预览") }
+                        FilledTonalButton(enabled = !busy, onClick = { toggleControl() }) {
+                            Text(if (manual) "交还子 Agent" else "手动接管")
+                        }
+                        TextButton(onClick = { open = false; stop(jobId) }) { Text("停止任务") }
+                    }
+                    AndroidView(modifier = Modifier.weight(1f).aspectRatio(1080f / 2400f)
+                        .align(androidx.compose.ui.Alignment.CenterHorizontally), factory = { context ->
+                        SurfaceView(context).apply {
+                            setSecure(true)
+                            var x = 0
+                            var y = 0
+                            var started = 0L
+                            var valid = false
+                            setOnTouchListener { view, event ->
+                                if (!screen.control.manual.value || busy) return@setOnTouchListener false
+                                val px = (event.x * 1080 / view.width).toInt()
+                                val py = (event.y * 2400 / view.height).toInt()
+                                when (event.actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> {
+                                        x = px; y = py; started = event.eventTime; valid = true
+                                    }
+                                    MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> valid = false
+                                    MotionEvent.ACTION_UP -> if (valid) {
+                                        valid = false
+                                        busy = true
+                                        val duration = event.eventTime - started
+                                        scope.launch {
+                                            try { failed = !screen.gesture(x, y, px, py, duration) }
+                                            finally { busy = false }
+                                        }
                                     }
                                 }
+                                true
                             }
-                            true
+                            holder.setFixedSize(1080, 2400)
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) = screen.preview(holder.surface)
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                override fun surfaceDestroyed(holder: SurfaceHolder) = screen.detach(holder.surface)
+                            })
                         }
-                        holder.setFixedSize(1080, 2400)
-                        holder.addCallback(object : SurfaceHolder.Callback {
-                            override fun surfaceCreated(holder: SurfaceHolder) = screen.preview(holder.surface)
-                            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-                            override fun surfaceDestroyed(holder: SurfaceHolder) = screen.preview(null)
-                        })
-                    }
-                })
-                Text(when {
-                    busy && manual -> "操作中…"
-                    failed -> "操作未送达，请检查 Shizuku"
-                    manual -> "已暂停子任务 · 可点击、长按、滑动。退出仍保持接管"
-                    else -> "实时预览 · 接管后可手动操作"
-                }, fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium, modifier = Modifier.padding(10.dp))
+                    })
+                    Text(when {
+                        busy && manual -> "操作中…"
+                        failed -> "操作未送达，请检查 Shizuku"
+                        manual -> "已暂停子任务 · 可点击、长按、滑动。退出仍保持接管"
+                        else -> "实时预览 · 接管后可手动操作"
+                    }, fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium, modifier = Modifier.padding(10.dp))
+                }
             }
         }
     }
@@ -229,6 +255,13 @@ private fun ActionList(job: String, block: Int, items: List<String>) {
     val prefs = remember { context.getSharedPreferences("checked_items", android.content.Context.MODE_PRIVATE) }
     val id = "$job/$block"
     var selected by remember(id) { mutableIntStateOf(prefs.getInt(id, 0)) }
+    DisposableEffect(prefs, id) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { data, key ->
+            if (key == id) selected = data.getInt(id, 0)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val palette = MaterialTheme.colorScheme
     val done = selected.countOneBits()
     Spacer(Modifier.height(8.dp))
