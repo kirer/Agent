@@ -25,6 +25,10 @@ val ColorScheme.positive get() = if (night) Color(0xFF73DEB7) else Color(0xFF147
 val ColorScheme.amber get() = if (night) Color(0xFFF4C87B) else Color(0xFF91550C)
 
 enum class Symbol(val d: String) {
+    Search("M19 10.5a8 8 0 1 1-16 0a8 8 0 1 1 16 0M16.5 16.5L22 22"),
+    Insert("M6 18L18 6M7 6H18V17"),
+    Copy("M9 9H21V21H9ZM5 15H3V3H15V5"),
+    Edit("M4 16L16 4L20 8L8 20L3 21ZM14 6L18 10"),
     Gear("M10 2h4l.7 2.6 2 .9 2.5-1.1 2 3.5-2 1.8.3 2.3-.3 2.3 2 1.8-2 3.5-2.5-1.1-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.1-2-3.5 2-1.8L4.5 12l.3-2.3-2-1.8 2-3.5 2.5 1.1 2-.9Z M15.5 12a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0"),
     Plus("M5 12h14M12 5v14"),
     Up("M12 20V4M5 11l7-7 7 7"),
@@ -65,10 +69,10 @@ fun Atmosphere(content: @Composable BoxScope.() -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().background(palette.background).drawBehind {
-        drawRect(Brush.radialGradient(listOf(Color(0xFF7498E8).copy(alpha = if (palette.night) .18f else .21f),
+        drawRect(Brush.radialGradient(listOf(Color(0xFF6C8DE6).copy(alpha = if (palette.night) .22f else .19f),
             Color.Transparent), Offset(size.width * .09f, -size.height * .05f), size.width * 1.1f))
-        drawRect(Brush.radialGradient(listOf(Color(0xFF6EB7B5).copy(alpha = .11f), Color.Transparent),
-            Offset(size.width, size.height * .89f), size.width * .85f))
+        drawRect(Brush.radialGradient(listOf(Color(0xFF5BCBC5).copy(alpha = .11f), Color.Transparent),
+            Offset(size.width*.9f, size.height * .99f), size.width * 1.2f))
     }, content = content)
 }
 

@@ -5,13 +5,15 @@ import android.view.SurfaceHolder
 import kotlinx.coroutines.launch
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import com.github.kirer.agent.ui.theme.*
+import com.github.kirer.agent.ui.theme.Symbol
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,11 +26,12 @@ import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.orchestrator.Conclusion
 
 @Composable
-internal fun ResultBody(summary: String) {
+internal fun ResultBody(summary: String, job: String) {
     val report = remember(summary) { if (summary.startsWith("{")) Conclusion.parse(summary) else null }
     SelectionContainer {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text(report?.text ?: summary, fontSize = 15.sp, lineHeight = 23.sp)
+            Text(report?.text ?: summary, fontSize = 16.sp, lineHeight = 26.sp)
+            if (report != null && report.facts.isNotEmpty()) Spacer(Modifier.height(6.dp))
             report?.facts?.forEach { (label, value) ->
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -36,21 +39,12 @@ internal fun ResultBody(summary: String) {
                     Text(value, Modifier.weight(2.2f), fontSize = 14.sp, lineHeight = 21.sp)
                 }
             }
-            report?.sections?.forEach { section ->
+            report?.sections?.forEachIndexed { block, section ->
                 Spacer(Modifier.height(12.dp))
                 if (section.title.isNotBlank()) Text(section.title, fontWeight = FontWeight.SemiBold)
                 when (section.type) {
-                    "table" -> Column(Modifier.horizontalScroll(rememberScrollState())) {
-                        section.rows.forEachIndexed { i, row ->
-                            Row(Modifier.background(if (i == 0) MaterialTheme.colorScheme.surfaceVariant
-                                else androidx.compose.ui.graphics.Color.Transparent)) {
-                                row.forEach { cell ->
-                                    Text(cell, Modifier.width(126.dp).padding(7.dp), fontSize = 13.sp,
-                                        fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
+                    "checklist" -> ActionList(job, block, section.rows.map { it.first() })
+                    "table" -> AdaptiveTable(section.rows)
                     "bars" -> {
                         val max = section.rows.maxOf { it[1].toDouble() }.takeIf { it > 0 } ?: 1.0
                         section.rows.forEach { row ->
@@ -151,6 +145,112 @@ internal fun ScreenControls(jobId: String, stop: (String) -> Unit) {
                     else -> "实时预览 · 接管后可手动操作"
                 }, fontSize = 13.sp,
                     fontWeight = FontWeight.Medium, modifier = Modifier.padding(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ResultActions(summary: String, edit: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var copied by remember(summary) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) { kotlinx.coroutines.delay(1600); copied = false }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        IconButton(onClick = {
+            val report = Conclusion.parse(summary)
+            val text = if (report == null) summary else buildString {
+                appendLine(report.text)
+                report.facts.forEach { appendLine("${it.first} · ${it.second}") }
+                report.sections.forEach { block ->
+                    appendLine(block.title)
+                    block.rows.forEach { appendLine(it.joinToString("  ")) }
+                }
+            }.trim()
+            context.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Agent", text))
+            copied = true
+        }) {
+            Glyph(if (copied) Symbol.Check else Symbol.Copy, if (copied) "已复制" else "复制结果",
+                if (copied) MaterialTheme.colorScheme.positive else MaterialTheme.colorScheme.secondary, 17)
+        }
+        IconButton(onClick = edit) { Glyph(Symbol.Edit, "修改指令", MaterialTheme.colorScheme.secondary, 17) }
+    }
+}
+
+@Composable
+private fun AdaptiveTable(rows: List<List<String>>) {
+    val colors = MaterialTheme.colorScheme
+    val header = rows.first()
+    val stacked = header.size > 3 || rows.any { row -> row.any { it.length > 16 } } ||
+        androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+    if (stacked) {
+        rows.drop(1).forEach { row ->
+            Spacer(Modifier.height(10.dp))
+            Glass(Modifier.fillMaxWidth(), 18) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(row.first(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    for (i in 1..row.lastIndex) {
+                        if (row[i].length < 24) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(header[i], fontSize = 13.sp, color = colors.secondary, modifier = Modifier.weight(1f))
+                            Text(row[i], fontSize = 14.sp, modifier = Modifier.weight(2.2f))
+                        } else {
+                            Text(header[i], color = colors.secondary, fontSize = 12.sp)
+                            Text(row[i], fontSize = 14.sp, lineHeight = 22.sp)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Spacer(Modifier.height(10.dp))
+        Glass(Modifier.fillMaxWidth(), 16) {
+            Column {
+                rows.forEachIndexed { i, row ->
+                    if (i > 0) HorizontalDivider(color = colors.outlineVariant)
+                    Row(Modifier.fillMaxWidth().background(if (i == 0) colors.primary.copy(.08f)
+                        else androidx.compose.ui.graphics.Color.Transparent).padding(horizontal = 10.dp, vertical = 11.dp)) {
+                        row.forEach { cell ->
+                            Text(cell, Modifier.weight(1f).padding(horizontal = 4.dp), fontSize = 13.sp,
+                                lineHeight = 19.sp, fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ActionList(job: String, block: Int, items: List<String>) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("checked_items", android.content.Context.MODE_PRIVATE) }
+    val id = "$job/$block"
+    var selected by remember(id) { mutableIntStateOf(prefs.getInt(id, 0)) }
+    val palette = MaterialTheme.colorScheme
+    val done = selected.countOneBits()
+    Spacer(Modifier.height(8.dp))
+    Glass(Modifier.fillMaxWidth(), 18) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LinearProgressIndicator(progress = { done.toFloat() / items.size }, color = palette.positive,
+                    trackColor = palette.outlineVariant, modifier = Modifier.weight(1f).padding(end = 14.dp))
+                Text("$done / ${items.size}", color = palette.secondary, fontSize = 12.sp)
+            }
+            items.forEachIndexed { i, title ->
+                val bit = 1 shl i
+                val checked = selected and bit != 0
+                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).toggleable(checked, role = androidx.compose.ui.semantics.Role.Checkbox) {
+                    selected = selected xor bit
+                    prefs.edit().putInt(id, selected).apply()
+                }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked, null, colors = CheckboxDefaults.colors(checkedColor = palette.positive))
+                    Text(title, modifier = Modifier.padding(start = 12.dp), fontSize = 15.sp,
+                        color = if (checked) palette.secondary else palette.onSurface,
+                        textDecoration = if (checked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                }
             }
         }
     }

@@ -108,6 +108,7 @@ object VirtualSearch {
             if (screen.launchPackage(pkg).isFailure) return null
             screen.ready()
             var opened = false
+            var generation = 0
             var submitted = false
             var before = emptySet<String>()
             val rows = linkedSetOf<String>()
@@ -118,6 +119,15 @@ object VirtualSearch {
                     delay(450)
                     screen.control.begin()
                     try {
+                        if (generation != screen.control.generation) {
+                            generation = screen.control.generation
+                            rows.clear()
+                            before = emptySet()
+                            scrolls = 0
+                            opened = false
+                            submitted = false
+                            lastAction = 0L
+                        }
                         val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                         val nodes = mutableListOf<Node>()
                         fun visit(n: Node, depth: Int) {
@@ -132,6 +142,8 @@ object VirtualSearch {
                         val button = nodes.firstOrNull { it.isClickable && it.isEnabled &&
                             (it.text?.toString() == "搜索" || it.contentDescription?.toString() == "搜索") }
                         val labels = nodes.mapNotNull { it.text?.toString()?.trim() }
+                        if (generation > 0 && !submitted && query in labels &&
+                            labels.any { it != query && it.contains(query, true) }) submitted = true
                         if (!ScreenRoute.safe(labels)) return@withTimeoutOrNull null
                         currentCoroutineContext().ensureActive()
                         if (AgentAccessibilityService.displayRoot(id, pkg)?.windowId != root.windowId) continue

@@ -127,7 +127,7 @@ class RuntimeManager(
             ensureActive()
             val status = if (result.success) TaskStatus.SUCCEEDED else TaskStatus.FAILED
             if (repository.transition(jobId, setOf(TaskStatus.RUNNING), status, result.text) && result.success && result.plan != null) {
-                assistant.learn(jobId, result.plan)
+                assistant.learn(jobId, result.plan, task.goal, result.capabilities)
             }
         }
         runningJobs[jobId] = job

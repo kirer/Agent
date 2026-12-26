@@ -40,6 +40,12 @@ object BrowserSearch {
         return rows.take(20).joinToString("\n").take(1800)
     }
 
+    suspend fun staticArticle(target: String): Outcome? {
+        val article = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PublicArticle.load(target) }
+            ?: return null
+        return Outcome("$target · HTML 正文\n" + PiiRedactor.redact(article).text, true)
+    }
+
     suspend fun search(context: Context, jobId: String, query: String, web: Boolean): Outcome {
         val target = if (web) query else url(query)
         val browser = if (web) browser(context) else pkg
@@ -56,12 +62,14 @@ object BrowserSearch {
             var pages = 0
             var stable = 0
             val collected = linkedSetOf<String>()
-            for (attempt in 0 until (if (web) 25 else 36)) {
+            var attempt = -1
+            while (++attempt < (if (web) 25 else 36)) {
                 delay(550)
                 screen.control.begin()
                 try {
                     if (screen.control.generation != generation) {
                         generation = screen.control.generation
+                        attempt = 0
                         collected.clear()
                         pages = 0
                         stable = 0
@@ -113,8 +121,7 @@ object BrowserSearch {
             try {
                 if (allowStatic && screen.control.generation == 0) {
                     screen.stop()
-                    val article = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PublicArticle.load(target) }
-                    if (article != null) return Outcome("$target · HTML 正文\n" + PiiRedactor.redact(article).text, true)
+                    staticArticle(target)?.let { return it }
                 }
                 return Outcome(error, false)
             } finally { screen.control.end() }

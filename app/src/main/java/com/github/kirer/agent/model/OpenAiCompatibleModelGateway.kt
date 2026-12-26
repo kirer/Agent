@@ -65,7 +65,7 @@ class OpenAiCompatibleModelGateway(
             requestMethod = "POST"
             instanceFollowRedirects = false
             connectTimeout = 15_000
-            readTimeout = 45_000
+            readTimeout = 60_000
             doOutput = true
             setRequestProperty("Authorization", "Bearer ${config.apiKey}")
             setRequestProperty("Content-Type", "application/json")

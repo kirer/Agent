@@ -447,7 +447,10 @@ class SessionActionDispatcher(
         }
         if (args.startsWith("disable flow-")) {
             val skill = skillStore.getLatest(args.substringAfter("disable "))
-            if (skill != null) skillStore.save(skill.copy(lifecycleState = SkillLifecycleState.SUSPENDED))
+            if (skill != null) {
+                skillStore.save(skill.copy(lifecycleState = SkillLifecycleState.SUSPENDED))
+                repository.closeSkillCard(skill.skillId, skill.version, "已停用 · ${skill.name}")
+            }
             repository.appendAssistantMessage(if (skill != null) "技能已停用。" else "没有找到该技能。")
             return
         }

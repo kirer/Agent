@@ -113,7 +113,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     val settings = container.settings
     val themeMode by settings.themeMode.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val model = settings.modelConfig()
+    val model = remember { settings.modelConfig() }
     var baseUrl by remember { mutableStateOf(model.baseUrl) }
     var apiKey by remember { mutableStateOf(model.apiKey) }
     var modelName by remember { mutableStateOf(model.model) }
@@ -149,6 +149,14 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 Glass(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            com.github.kirer.agent.ui.session.Orb(44.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text("个人助理", style = MaterialTheme.typography.titleMedium)
+                                Text(if (apiKey.isBlank()) "模型待配置" else modelName, color = palette.secondary, fontSize = 13.sp)
+                            }
+                        }
+                        HorizontalDivider(color = palette.outlineVariant)
                         Text("外观", style = MaterialTheme.typography.titleSmall)
                         Row(Modifier.fillMaxWidth().background(palette.primary.copy(alpha = .07f), CircleShape).padding(3.dp)) {
                             listOf(ThemeMode.SYSTEM to "跟随系统", ThemeMode.LIGHT to "浅色", ThemeMode.DARK to "深色").forEach { (mode, label) ->
@@ -163,7 +171,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Group(Symbol.Skill, "模型服务", modelName.ifBlank { "尚未配置" }) {
+                Group(Symbol.Skill, "模型服务", if (apiKey.isBlank()) "尚未配置密钥" else "网关、模型与连接测试") {
                     OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("基础地址") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         apiKey,
@@ -264,7 +272,17 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         Toast.makeText(context, "预算已保存", Toast.LENGTH_SHORT).show()
                     }) { Text("保存预算") }
                 }
-                Group(Symbol.Screen, "虚拟屏", if (ShizukuBridge.hasPermission()) "Shizuku 已授权" else "Shizuku 未授权") {
+                var screenState by remember { mutableStateOf("") }
+                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                    screenState = when {
+                        !ShizukuBridge.ping() -> "Shizuku 未连接"
+                        !ShizukuBridge.hasPermission() -> "Shizuku 未授权"
+                        !com.github.kirer.agent.accessibility.AgentAccessibilityService.connected -> "需要开启无障碍"
+                        else -> "已就绪 · 可手动接管"
+                    }
+                    onPauseOrDispose { }
+                }
+                Group(Symbol.Screen, "虚拟屏", screenState) {
                     Text("控制第三方应用需要开启无障碍服务，并启动和授权 Shizuku。", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = {
                         if (ShizukuBridge.ping()) ShizukuBridge.requestPermission(1001)
@@ -309,10 +327,15 @@ private fun Group(icon: Symbol, title: String, subtitle: String, body: @Composab
     val palette = MaterialTheme.colorScheme
     Glass(Modifier.fillMaxWidth()) {
         Column {
+            val tone = when (icon) {
+                Symbol.Memory, Symbol.Screen -> palette.positive
+                Symbol.Lock -> palette.amber
+                else -> palette.primary
+            }
             Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(36.dp).background(palette.primary.copy(alpha = .11f), CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(icon, tint = palette.primary)
+                Box(Modifier.size(36.dp).background(tone.copy(alpha = .11f), CircleShape), contentAlignment = Alignment.Center) {
+                    Glyph(icon, tint = tone)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall)

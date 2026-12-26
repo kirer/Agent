@@ -11,12 +11,20 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -38,6 +46,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
     val history by viewModel.items.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val goals = remember(tasks) { tasks.filter { it.parentJobId == null }.associate { it.jobId to it.goal } }
     val children by viewModel.children.collectAsStateWithLifecycle()
     val items = remember(history) {
         val visible = history.filterNot { it.type == SessionItemType.TASK_CARD && SessionPayloads.parseTaskCard(it.payloadJson)?.child == true }
@@ -57,7 +67,20 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
     LaunchedEffect(items.lastOrNull()?.itemId, items.lastOrNull()?.updatedAt) {
         if (follow && items.isNotEmpty()) list.scrollToItem(items.lastIndex)
     }
-    var draft by rememberSaveable { mutableStateOf("") }
+    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val editor = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun fill(text: String) {
+        draft = TextFieldValue(text, TextRange(text.length))
+        searching = false
+        follow = false
+        scope.launch {
+            withFrameNanos { }
+            editor.requestFocus()
+            keyboard?.show()
+        }
+    }
     val fresh = history.isNotEmpty() && items.isEmpty()
     LaunchedEffect(list, items.size) {
         snapshotFlow { list.layoutInfo.viewportEndOffset }.collect {
@@ -72,38 +95,48 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
     Atmosphere {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize()
             .windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(7.dp))
-                Glyph(Symbol.Skill, tint = colors.primary, size = 22)
-                Spacer(Modifier.width(9.dp))
+            if (searching) HistorySearch(items, { i ->
+                follow = false
+                scope.launch { list.scrollToItem(i) }
+            }, { searching = false }) else Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!fresh) Orb(30.dp, active > 0)
+                Spacer(Modifier.width(6.dp))
                 Text("Agent", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                if (active > 0) TextButton(onClick = { viewModel.submit("/tasks") }) {
+                if (active > 0) TextButton(onClick = {
+                    val target = items.indexOfLast { card -> card.type == SessionItemType.TASK_CARD &&
+                        SessionPayloads.parseTaskCard(card.payloadJson)?.status?.isTerminal == false }
+                    if (target >= 0) scope.launch { list.animateScrollToItem(target) }
+                }) {
                     StatusDot(colors.amber)
                     Spacer(Modifier.width(7.dp))
-                    Text("$active 项待处理")
+                    Text("$active 项进行中")
                 }
+                if (!fresh) IconButton(onClick = { searching = true }) { Glyph(Symbol.Search, "搜索对话", size = 20) }
                 RoundAction(Symbol.Gear, "设置") { context.startActivity(Intent(context, SettingsActivity::class.java)) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (fresh) Welcome { draft = it }
+                if (fresh) StartPanel(::fill)
                 else LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(items, key = { it.itemId }) { item ->
-                        SessionItemRow(item, children[item.jobId].orEmpty(), viewModel::stopTask, viewModel::continueTask, viewModel::approve, viewModel::reject,
+                        SessionItemRow(item, children[item.jobId].orEmpty(), viewModel::stopTask,
+                            { goals[item.jobId]?.let(::fill) }, viewModel::submit, viewModel::continueTask, viewModel::approve, viewModel::reject,
                             viewModel::resolveReconciliation, viewModel::selectOption,
                             viewModel::approveSkill, viewModel::rejectSkill)
                     }
                 }
                 if (!bottom && !fresh && items.isNotEmpty()) {
                     FilledTonalIconButton(modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.primaryContainer,
+                            contentColor = colors.primary),
                         onClick = { follow = true; scope.launch { list.animateScrollToItem(items.lastIndex) } }) {
                         Box(Modifier.rotate(180f)) { Glyph(Symbol.Up, "回到最新消息") }
                     }
                 }
             }
-            Composer(busy, draft, { draft = it }) { text ->
+            if (!searching) Composer(busy, draft, editor, { draft = it }) { text ->
                 follow = true
                 viewModel.submit(text)
             }
@@ -112,40 +145,22 @@ fun SingleSessionScreen(viewModel: SessionViewModel = viewModel()) {
 }
 
 @Composable
-private fun Welcome(fill: (String) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Glyph(Symbol.Skill, tint = colors.primary, size = 42)
-        Text("今天想做什么？", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-        Text("告诉我目标，或从一个例子开始。", color = colors.onSurfaceVariant, fontSize = 14.sp)
-        Spacer(Modifier.height(4.dp))
-        Glass(Modifier.fillMaxWidth()) {
-            Column {
-                listOf(Triple(Symbol.Tasks, "规划周末", "帮我安排一个轻松的周末，再列一份出门清单。"),
-                    Triple(Symbol.Clock, "设置提醒", "明天下午三点提醒我整理本周笔记。"),
-                    Triple(Symbol.Memory, "记下偏好", "记住偏好：先给结论，回答尽量简短。")).forEachIndexed { i, (icon, title, example) ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                    Row(Modifier.fillMaxWidth().clickable { fill(example) }.padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(icon, tint = colors.primary)
-                        Text(title, Modifier.weight(1f), fontSize = 15.sp)
-                        Glyph(Symbol.Next, "填入示例", colors.secondary, 15)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Composer(busy: Boolean, text: String, change: (String) -> Unit, send: (String) -> Unit) {
+private fun Composer(busy: Boolean, value: TextFieldValue, editor: FocusRequester, change: (TextFieldValue) -> Unit, send: (String) -> Unit) {
+    val text = value.text
     var menu by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    fun submit() {
+        if (busy || text.isBlank()) return
+        send(text.trim())
+        change(TextFieldValue())
+        menu = false
+        focus.clearFocus()
+    }
+    androidx.activity.compose.BackHandler(menu) { menu = false }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { words -> change(text + words) }
+        it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { words -> change(TextFieldValue(text + words, TextRange(text.length + words.length))) }
     }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
         AnimatedVisibility(menu) {
@@ -156,7 +171,13 @@ private fun Composer(busy: Boolean, text: String, change: (String) -> Unit, send
                         Triple(Symbol.Doctor, "体检", "/doctor")).forEach { (icon, title, cmd) ->
                         Column(Modifier.weight(1f).clickable(enabled = !busy) { menu = false; send(cmd) }
                             .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Glyph(icon, tint = colors.primary)
+                            val tone = when (icon) {
+                                Symbol.Lock -> colors.amber
+                                Symbol.Skill -> colors.positive
+                                else -> colors.primary
+                            }
+                            Box(Modifier.size(34.dp).background(tone.copy(.1f), androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = Alignment.Center) { Glyph(icon, tint = tone, size = 17) }
                             Spacer(Modifier.height(5.dp))
                             Text(title, fontSize = 12.sp)
                         }
@@ -169,12 +190,14 @@ private fun Composer(busy: Boolean, text: String, change: (String) -> Unit, send
                 IconButton(onClick = { menu = !menu; focus.clearFocus() }) {
                     Box(Modifier.rotate(if (menu) 45f else 0f)) { Glyph(Symbol.Plus, if (menu) "收起" else "快捷操作", size = 23) }
                 }
-                BasicTextField(text, { change(it); menu = false }, Modifier.weight(1f).padding(vertical = 9.dp),
+                BasicTextField(value, { change(it); menu = false }, Modifier.weight(1f).focusRequester(editor).padding(vertical = 9.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submit() }),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.primary), maxLines = 5,
                     decorationBox = { inner ->
                         Box {
-                            if (text.isEmpty()) Text("输入指令…", color = colors.onSurfaceVariant)
+                            if (text.isEmpty()) Text("问我，或交给我去做…", color = colors.onSurfaceVariant)
                             inner()
                         }
                     })
@@ -188,9 +211,7 @@ private fun Composer(busy: Boolean, text: String, change: (String) -> Unit, send
                         }
                     }) { Glyph(Symbol.Mic, "语音输入", colors.onSurfaceVariant, 21) }
                 } else {
-                    FilledIconButton(enabled = !busy, onClick = {
-                        send(text.trim()); change(""); menu = false; focus.clearFocus()
-                    }) { Glyph(Symbol.Up, "发送", size = 21) }
+                    FilledIconButton(enabled = !busy, onClick = ::submit) { Glyph(Symbol.Up, "发送", size = 21) }
                 }
             }
         }
@@ -202,6 +223,8 @@ private fun SessionItemRow(
     item: SessionItemEntity,
     steps: List<SessionItemEntity>,
     stop: (String) -> Unit,
+    edit: () -> Unit,
+    submit: (String) -> Unit,
     onContinue: (String) -> Unit,
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
@@ -219,13 +242,14 @@ private fun SessionItemRow(
                 "/memory" -> "查看记忆"
                 "/skills" -> "查看技能"
                 "/approvals" -> "查看待审批事项"
-                else -> text
+                else -> if (text.startsWith("/skills disable ")) "停用快捷技能" else text
             }, true)
         }
         SessionItemType.ASSISTANT_MESSAGE -> MessageBubble(SessionPayloads.parseText(item.payloadJson), false)
-        SessionItemType.TASK_CARD -> TaskCard(item, onContinue, steps, stop)
+        SessionItemType.TASK_CARD -> TaskCard(item, onContinue, steps, stop, edit)
         SessionItemType.INLINE_CONTROL_CARD -> ControlCard(
             item,
+            submit,
             onApprove,
             onReject,
             onReconcile,
@@ -245,9 +269,11 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
             Box(Modifier.padding(top = 3.dp, end = 9.dp)) { Glyph(Symbol.Skill, tint = colors.primary, size = 16) }
         }
         SelectionContainer {
-            Text(text, Modifier.widthIn(max = 480.dp).then(if (fromUser) Modifier.fillMaxWidth(.87f) else Modifier),
+            Text(text, Modifier.widthIn(max = 480.dp).then(if (fromUser) Modifier.widthIn(max = 390.dp)
+                    .background(colors.primary.copy(alpha = .105f), androidx.compose.foundation.shape.RoundedCornerShape(19.dp,19.dp,5.dp,19.dp))
+                    .padding(horizontal = 15.dp, vertical = 10.dp) else Modifier),
                 color = if (fromUser) colors.onSurface else colors.onSurfaceVariant,
-                textAlign = if (fromUser) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                 fontSize = if (fromUser) 16.sp else 14.sp, lineHeight = 23.sp)
         }
     }
@@ -255,79 +281,119 @@ private fun MessageBubble(text: String, fromUser: Boolean) {
 
 @Composable
 private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit,
-    steps: List<SessionItemEntity> = emptyList(), stop: (String) -> Unit = {}) {
-    val p = SessionPayloads.parseTaskCard(item.payloadJson) ?: return
-    val context = LocalContext.current
-    var expanded by rememberSaveable(item.itemId) { mutableStateOf(false) }
+    steps: List<SessionItemEntity>, stop: (String) -> Unit, edit: () -> Unit) {
+    val p = remember(item.payloadJson) { SessionPayloads.parseTaskCard(item.payloadJson) } ?: return
+    val job = item.jobId ?: return
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    var expanded by rememberSaveable(job) { mutableStateOf(false) }
+    val parts = remember(steps) { steps.mapNotNull { SessionPayloads.parseTaskCard(it.payloadJson) }.sortedBy { it.title } }
+    val finished = parts.count { it.status.isTerminal }
+    val succeeded = parts.count { it.status == TaskStatus.SUCCEEDED }
+    val running = p.status == TaskStatus.RUNNING
+    val plain = p.status == TaskStatus.SUCCEEDED && parts.isEmpty()
+    val canExpand = parts.isNotEmpty() || running
+    val tint = when (p.status) {
+        TaskStatus.SUCCEEDED -> colors.positive
+        TaskStatus.FAILED -> if (succeeded > 0) colors.amber else colors.error
+        TaskStatus.RUNNING, TaskStatus.QUEUED -> colors.primary
+        else -> colors.amber
+    }
     val status = when (p.status) {
-        TaskStatus.SUCCEEDED -> "已完成"
-        TaskStatus.FAILED -> "未完成"
-        TaskStatus.RUNNING -> if (p.child) "执行中" else "正在处理"
+        TaskStatus.SUCCEEDED -> if (parts.any { it.title.contains("技能 ·") }) "已复用技能" else "已完成"
+        TaskStatus.FAILED -> if (succeeded > 0) "部分完成" else "未完成"
+        TaskStatus.RUNNING -> when {
+            parts.isEmpty() -> "正在处理"
+            finished == parts.size -> "正在整理结论"
+            else -> "正在执行"
+        }
         TaskStatus.QUEUED -> "排队中"
         TaskStatus.CANCELLED -> "已取消"
         TaskStatus.PAUSED_BY_USER -> "已暂停"
         TaskStatus.WAITING_USER -> "待确认"
         TaskStatus.NEEDS_RECONCILIATION -> "待核对"
-        TaskStatus.RECOVERING -> "恢复中"
         else -> "等待继续"
     }
-    val collapsible = if (p.child) p.status.isTerminal else steps.isNotEmpty() || p.status == TaskStatus.RUNNING
-    val tint = when (p.status) {
-        TaskStatus.SUCCEEDED -> colors.positive
-        TaskStatus.FAILED -> colors.error
-        TaskStatus.CANCELLED -> colors.secondary
-        TaskStatus.RUNNING, TaskStatus.QUEUED -> colors.primary
-        else -> colors.amber
-    }
-    Glass(Modifier.fillMaxWidth(), if (p.child) 17 else 22) {
-        Column(Modifier.fillMaxWidth()
-            .then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier)
-            .padding(horizontal = 16.dp, vertical = if (p.child) 11.dp else 15.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 26.dp)) {
-                if (p.status == TaskStatus.RUNNING) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
-                else StatusDot(tint)
-                Spacer(Modifier.width(9.dp))
-                Text(if (p.child) p.title else status, Modifier.weight(1f),
-                    color = if (p.child) colors.onSurface else tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                if (!p.child && steps.isNotEmpty()) {
-                    val done = steps.count { SessionPayloads.parseTaskCard(it.payloadJson)?.status?.isTerminal == true }
-                    Text("子任务 $done/${steps.size}", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                }
-                if (p.child) Text(status, color = tint, fontSize = 12.sp)
-                if (collapsible) Box(Modifier.padding(start = 8.dp).rotate(if (expanded) 90f else 0f)) {
-                    Glyph(Symbol.Next, if (expanded) "收起" else "查看", colors.secondary, 14)
-                }
-            }
-            if (!p.child && p.status.isTerminal) ResultBody(p.summary)
-            if (!p.child && p.status == TaskStatus.RUNNING && item.jobId != null) {
-                ScreenControls(item.jobId, stop)
-            }
-            AnimatedVisibility(visible = !collapsible || expanded) {
-                Column {
-                if (!p.child && !p.status.isTerminal) Text(p.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                if (!p.child) {
-                    if (p.status == TaskStatus.RUNNING && steps.isEmpty()) Text("主 Agent 正在分析请求", fontSize = 13.sp)
-                    for (step in steps) key(step.itemId) {
-                        Spacer(Modifier.height(8.dp))
-                        TaskCard(step, onContinue)
+    Column(Modifier.fillMaxWidth()) {
+        if (!plain) Glass(Modifier.fillMaxWidth(), 19) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    .clickable(enabled = canExpand) { expanded = !expanded },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    else StatusDot(tint)
+                    Spacer(Modifier.width(9.dp))
+                    Text(status, Modifier.weight(1f), color = tint, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    if (running) {
+                        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(job) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+                        val seconds = ((now - item.updatedAt) / 1000).coerceAtLeast(0)
+                        if (seconds >= 3) Text("${seconds}s", color = colors.secondary, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
                     }
-                    if (p.status == TaskStatus.RUNNING && steps.isNotEmpty() &&
-                        steps.all { SessionPayloads.parseTaskCard(it.payloadJson)?.status?.isTerminal == true })
-                        Text("主 Agent 正在汇总结论", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                }
-                if (p.summary.isNotBlank() && (p.child || (!p.status.isTerminal && p.status != TaskStatus.RUNNING))) {
-                    SelectionContainer {
-                        Text(p.summary, Modifier.padding(top = 6.dp), fontSize = if (p.child) 14.sp else 15.sp,
-                            lineHeight = 23.sp, color = if (p.child) colors.onSurfaceVariant else colors.onSurface)
+                    if (parts.isNotEmpty()) Text("子任务 $succeeded/${parts.size}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    if (canExpand) Box(Modifier.padding(start = 8.dp).rotate(if (expanded) 90f else 0f)) {
+                        Glyph(Symbol.Next, if (expanded) "收起过程" else "查看过程", colors.secondary, 15)
                     }
                 }
-                if (p.status == TaskStatus.FAILED && p.summary.contains("配置真实模型")) {
-                    TextButton(onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }) { Text("配置模型") }
+                if (running) {
+                    if (parts.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            parts.forEach { part ->
+                                val color = when (part.status) {
+                                    TaskStatus.SUCCEEDED -> colors.positive
+                                    TaskStatus.FAILED -> colors.error
+                                    TaskStatus.RUNNING -> colors.primary
+                                    else -> colors.outlineVariant
+                                }
+                                Box(Modifier.weight(1f).height(3.dp).background(color, androidx.compose.foundation.shape.CircleShape))
+                            }
+                        }
+                        parts.firstOrNull { it.status == TaskStatus.RUNNING }?.let {
+                            Text(it.title, fontSize = 13.sp, color = colors.onSurfaceVariant)
+                        }
+                    }
+                    ScreenControls(job, stop)
                 }
-                if (p.canContinue && item.jobId != null) Button(onClick = { onContinue(item.jobId) }) { Text("继续任务") }
+                AnimatedVisibility(expanded && canExpand) {
+                    Column {
+                        if (parts.isEmpty()) Text("主 Agent 正在分析请求", fontSize = 13.sp)
+                        parts.forEachIndexed { index, part ->
+                            key(index) {
+                                var details by rememberSaveable { mutableStateOf(false) }
+                                HorizontalDivider(color = colors.outlineVariant)
+                                Row(Modifier.fillMaxWidth().clickable { details = !details }.padding(vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(part.title, Modifier.weight(1f), fontSize = 14.sp)
+                                    Text(when (part.status) {
+                                        TaskStatus.SUCCEEDED -> "完成"
+                                        TaskStatus.FAILED -> "失败"
+                                        TaskStatus.CANCELLED -> "取消"
+                                        TaskStatus.RUNNING -> "执行中"
+                                        else -> "等待"
+                                    }, color = if (part.status == TaskStatus.FAILED) colors.error else colors.primary, fontSize = 12.sp)
+                                    Box(Modifier.padding(start = 6.dp).rotate(if (details) 90f else 0f)) {
+                                        Glyph(Symbol.Next, "步骤详情", colors.secondary, 13)
+                                    }
+                                }
+                                if (details) SelectionContainer { Text(part.summary, Modifier.padding(bottom = 10.dp),
+                                    fontSize = 13.sp, lineHeight = 21.sp, color = colors.onSurfaceVariant) }
+                            }
+                        }
+                        if (running) TextButton(onClick = { stop(job) }) { Text("停止任务", color = colors.error) }
+                    }
+                }
+                if (!p.status.isTerminal && !running) {
+                    Text(p.summary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    if (p.canContinue) Button(onClick = { onContinue(job) }) { Text("继续任务") }
                 }
             }
+        }
+        if (p.status.isTerminal && p.summary.isNotBlank()) {
+            if (!plain) Spacer(Modifier.height(5.dp))
+            ResultBody(p.summary, job)
+            if (p.status == TaskStatus.FAILED && p.summary.contains("配置真实模型"))
+                TextButton(onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) }) { Text("配置模型") }
+            ResultActions(p.summary, edit)
         }
     }
 }
@@ -335,6 +401,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit,
 @Composable
 private fun ControlCard(
     item: SessionItemEntity,
+    submit: (String) -> Unit,
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
     onReconcile: (String, Boolean) -> Unit,
@@ -357,7 +424,7 @@ private fun ControlCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val icon = when (payload.kind) {
                     "MEMORY" -> Symbol.Memory
-                    "SKILL_CARD", "SKILLS" -> Symbol.Skill
+                    "AUTO_SKILL", "SKILL_CARD", "SKILLS" -> Symbol.Skill
                     "DOCTOR" -> Symbol.Doctor
                     "PLAN", "APPROVAL_CARD", "RECONCILE_CARD", "MCP_RECONCILE" -> Symbol.Lock
                     else -> Symbol.Tasks
@@ -371,6 +438,9 @@ private fun ControlCard(
                 SelectionContainer { Text(line, style = MaterialTheme.typography.bodyMedium, color = palette.onSurfaceVariant) }
             }
             when (payload.kind) {
+                "AUTO_SKILL" -> payload.skillId?.let { id ->
+                    TextButton(onClick = { submit("/skills disable $id") }) { Text("停用自动复用") }
+                }
                 "PLAN", "APPROVAL_CARD" -> payload.approvalId?.let { approvalId ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onApprove(approvalId) }) { Text(if (payload.kind == "PLAN") "确认执行" else "批准并发送") }

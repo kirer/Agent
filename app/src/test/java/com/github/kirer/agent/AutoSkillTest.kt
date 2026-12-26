@@ -1,0 +1,37 @@
+package com.github.kirer.agent
+
+import com.github.kirer.agent.orchestrator.*
+import com.github.kirer.agent.skill.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class AutoSkillTest {
+    private val step = Step("搜相机", "LOOKUP", "相机", "", JSONObject(), "京东", emptyList())
+    private val plan = Plan(listOf(step))
+    private fun draft(term: String) = AutoSkill.template("京东搜索$term",
+        Plan(listOf(step.copy(input = term))), emptyList())!!
+
+    @Test fun reusableWithoutPreviousContent() {
+        val a = draft("相机")
+        assertEquals(a.skillId, draft("收音机").skillId)
+        assertFalse(a.toString().contains("相机"))
+        val active = a.copy(lifecycleState = SkillLifecycleState.ACTIVE)
+        assertEquals("收音机", AutoSkill.match("京东搜索收音机", listOf(active), emptyList(), setOf("京东"), 1)?.steps?.single()?.input)
+        for (goal in listOf("京东搜索联系人", "京东搜索耳机然后付款", "京东搜索相机并且总结", "淘宝搜索相机"))
+            assertNull(AutoSkill.match(goal, listOf(active), emptyList(), setOf("京东"), 1))
+        assertNull(AutoSkill.match("京东搜索收音机", listOf(a), emptyList(), setOf("京东"), 1))
+        assertNull(AutoSkill.match("京东搜索收音机", listOf(active), emptyList(), emptySet(), 1))
+    }
+
+    @Test fun checklistIsBoundedAndTextOnly() {
+        val summary = Conclusion.parse("""{"conclusion":"出发","sections":[{"type":"checklist","rows":[["饮用水"],[{"action":"send"}],["背包"]]}]}""")!!
+        assertEquals(listOf(listOf("饮用水"), listOf("背包")), summary.sections.single().rows)
+    }
+
+    @Test fun rejectWritesAndUnclearArguments() {
+        assertNull(AutoSkill.template("京东搜索相机", Plan(listOf(step.copy(kind = "WRITE"))), emptyList()))
+        assertNull(AutoSkill.template("找东西", plan, emptyList()))
+        assertNull(AutoSkill.template("京东搜索相机和相机", plan, emptyList()))
+    }
+}

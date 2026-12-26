@@ -28,7 +28,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     val items: StateFlow<List<SessionItemEntity>> = container.repository.observeSessionItems()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val children = kotlinx.coroutines.flow.combine(items, container.repository.observeTasks()) { cards, tasks ->
+    val tasks = container.repository.observeTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val children = kotlinx.coroutines.flow.combine(items, tasks) { cards, tasks ->
         val parents = tasks.associate { it.jobId to it.parentJobId }
         cards.filter { it.jobId != null && parents[it.jobId] != null && it.type == com.github.kirer.agent.data.local.SessionItemType.TASK_CARD }
             .groupBy { parents[it.jobId] }

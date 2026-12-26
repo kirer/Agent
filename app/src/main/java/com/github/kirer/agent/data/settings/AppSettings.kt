@@ -38,6 +38,18 @@ data class McpServerConfig(
 
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    init {
+        if (!prefs.getBoolean("migrated_hy41", false)) {
+            val edit = prefs.edit()
+            if (prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL)?.trimEnd('/') in
+                setOf(DEFAULT_BASE_URL, DEFAULT_BASE_URL.removeSuffix("/v1")) &&
+                prefs.getString(KEY_MODEL, null) == "auto/hy4flash-free") {
+                edit.putString(KEY_MODEL, DEFAULT_MODEL)
+            }
+            edit.putBoolean("migrated_hy41", true).apply()
+        }
+    }
+
     private val _themeMode = MutableStateFlow(readThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode
 
@@ -122,7 +134,7 @@ class AppSettings(context: Context) {
 
     companion object {
         const val DEFAULT_BASE_URL = "http://192.168.1.71:3425/v1"
-        const val DEFAULT_MODEL = "auto/hy4flash-free"
+        const val DEFAULT_MODEL = "auto/hy4.1-flash"
         private const val PREFS_NAME = "agent_settings"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_BASE_URL = "provider_base_url"

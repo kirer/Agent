@@ -36,7 +36,7 @@ data class Conclusion(val text: String, val facts: List<Pair<String, String>>, v
                 val block = blocks?.optJSONObject(i) ?: return@mapNotNull null
                 val kind = block.optString("type")
                 val width = when (kind) {
-                    "list", "steps" -> 1
+                    "checklist", "list", "steps" -> 1
                     "bars" -> 2
                     "table" -> 4
                     else -> return@mapNotNull null

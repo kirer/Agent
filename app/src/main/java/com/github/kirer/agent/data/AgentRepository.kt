@@ -69,7 +69,7 @@ class AgentRepository(private val database: AgentDatabase) {
         return database.withTransaction {
             val item = SessionItemEntity(
                 itemId = when (kind) {
-                    "SKILL_CARD" -> "skill-$skillId-$skillVersion"
+                    "SKILL_CARD", "AUTO_SKILL" -> "skill-$skillId-$skillVersion"
                     "PLAN" -> "plan-${approvalId!!.split(':')[1]}"
                     "MCP_RECONCILE", "RECONCILE_CARD" -> "reconcile-$reconcileId"
                     else -> UUID.randomUUID().toString()
