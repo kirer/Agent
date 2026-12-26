@@ -17,6 +17,25 @@ class GraphTest {
     private val think = """{"title":"安排","kind":"THINK","input":"制定周末行程"}"""
     private fun parse(s: String) = Plan.parse(JSONArray(s), listOf(weather), setOf("高德地图"))
 
+    @Test fun tracesUseOnlyFixedLabelsAndPlanOrder() {
+        val kinds = listOf("LOOKUP", "SCREEN", "THINK", "REMIND", "WRITE")
+        val secret = "屏幕原文"
+        val traces = kinds.mapIndexed { i, kind ->
+            Step(secret, kind, secret, secret, JSONObject().put("value", secret), secret, emptyList(), secret)
+                .startTrace("parent", i, skipped = i == 2)
+        }
+        assertEquals(kinds, traces.map { it.kind })
+        assertEquals((1..5).toList(), traces.map { it.step })
+        assertEquals(5, traces.map { it.traceId }.distinct().size)
+        assertEquals("上游未完成，已跳过", traces[2].outputSummary)
+        traces.forEach {
+            assertEquals("parent", it.jobId)
+            assertTrue(it.inputSummary.isNotBlank())
+            assertFalse(it.toString().contains(secret))
+            assertTrue(requireNotNull(it.expiresAt) > it.createdAt)
+        }
+    }
+
     @Test fun checksInputsAndToolIdentity() {
         assertTrue(parse("[$task]").external)
         listOf(task.replace("t1","t9"), task.replace(":2",":9"), task.replace("city","address"),
