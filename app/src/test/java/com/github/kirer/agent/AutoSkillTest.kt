@@ -2,6 +2,7 @@ package com.github.kirer.agent
 
 import com.github.kirer.agent.orchestrator.*
 import com.github.kirer.agent.skill.*
+import com.github.kirer.agent.runtime.AppQuery
 import com.github.kirer.agent.runtime.executedSkill
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -36,6 +37,22 @@ class AutoSkillTest {
             assertEquals(2, saved.getInt("skillVersion"))
         }
         assertFalse(plan.checkpoint().has("skillId"))
+    }
+
+    @Test fun directSearchOnlyCreditsTheSameLookup() {
+        val active = draft("相机").copy(version = 2, lifecycleState = SkillLifecycleState.ACTIVE)
+        val goal = "京东搜索耳机"
+        val direct = requireNotNull(AppQuery.parse(goal))
+        val reuse = requireNotNull(AutoSkill.match(goal, listOf(active), emptyList(), setOf("京东"), 1))
+        val run = direct.searchPlan(reuse)
+        assertEquals(active, run.skill)
+        assertEquals(2, run.checkpoint().getInt("skillVersion"))
+        assertNull(direct.searchPlan(null).skill)
+        assertNull(direct.copy(app = "淘宝").searchPlan(reuse).skill)
+        val prices = requireNotNull(AppQuery.parse("京东搜索耳机价格"))
+        val different = requireNotNull(AutoSkill.match("京东搜索耳机价格", listOf(active), emptyList(), setOf("京东"), 1))
+        assertNull(prices.searchPlan(different).skill)
+        assertEquals("耳机", prices.searchPlan(different).steps.single().input)
     }
 
     @Test fun planlessFailuresCountOnlyAfterSkillExecutionStarts() {

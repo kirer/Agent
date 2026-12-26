@@ -22,6 +22,15 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.util.UUID
 
+internal fun AppQuery.searchPlan(reuse: Plan?): Plan {
+    val name = AppQuery.sources.entries.first { it.value == app }.key
+    val step = Step("$name · 搜索$term", "LOOKUP", term, "", JSONObject(), app, emptyList())
+    val matched = reuse?.steps?.singleOrNull()
+    val skill = if (matched?.kind == step.kind && matched.app == app && matched.input == term &&
+        matched.tool.isEmpty() && matched.args.length() == 0 && matched.after.isEmpty()) reuse.skill else null
+    return Plan(listOf(step), skill)
+}
+
 internal fun Step.startTrace(jobId: String, index: Int, skipped: Boolean = false): JobTraceEntity {
     val action = when (kind) {
         "THINK" -> "处理文本"
@@ -177,8 +186,7 @@ class OrchestratorAgent(
             }
             direct != null -> {
                 if (direct.app !in apps) return AssistantResult("请在设置 → 权限管理 → 应用访问权限中允许目标应用。", false)
-                val name = AppQuery.sources.entries.first { it.value == direct.app }.key
-                Plan(listOf(Step("$name · 搜索${direct.term}", "LOOKUP", direct.term, "", JSONObject(), direct.app, emptyList())))
+                direct.searchPlan(reuse)
             }
             reuse != null -> reuse
             links.isNotEmpty() -> Plan(links.map { link ->
