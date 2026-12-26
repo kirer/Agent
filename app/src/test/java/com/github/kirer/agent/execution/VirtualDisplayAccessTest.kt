@@ -157,6 +157,21 @@ class VirtualDisplayAccessTest {
         }
     }
 
+    @Test fun missingShizukuPermissionStopsApprovedStep() = runBlocking {
+        assertFalse(ShizukuBridge.hasPermission())
+        val step = DisplayStep(Node.ACTION_CLICK, "搜索", "same-target", null)
+        var sent = false
+        val result = runCatching {
+            step.dispatch({ true }, { step }, { true }, { true },
+                awaitTakeover = { SecureWindow.onDisplay(12) }) { _, _ ->
+                sent = true
+                true
+            }
+        }
+        assertFalse(sent)
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
+    }
+
     @Test fun screenOffDuringSynchronousRefreshStopsScroll() = runBlocking {
         val step = DisplayStep(Node.ACTION_SCROLL_FORWARD, "page", "window1", null)
         var sent = false

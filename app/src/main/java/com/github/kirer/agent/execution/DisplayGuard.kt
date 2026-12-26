@@ -36,7 +36,7 @@ internal object DisplayGuard {
 internal object SecureWindow {
     // Only request window metadata. A protected surface may have no accessibility root.
     fun onDisplay(id: Int): Boolean {
-        if (!ShizukuBridge.hasPermission()) return false
+        check(ShizukuBridge.hasPermission()) { "无法检测安全窗口：Shizuku 未授权或不可用" }
         val output = ShizukuBridge.runShellCommand(listOf("sh", "-c",
             """dumpsys window windows | grep -E '^ +(mDisplayId=|fl=|isVisible=)'"""))
         check(output.startsWith("exit=0 "))
