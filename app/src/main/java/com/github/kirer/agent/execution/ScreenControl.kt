@@ -1,6 +1,12 @@
 package com.github.kirer.agent.execution
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -12,6 +18,7 @@ class ScreenControl {
     // Non-null until end(), even while the current frame is paused for hand-back.
     private var cycle: CompletableDeferred<Unit>? = null
     private val input = Mutex()
+    private val gestures = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val help = MutableStateFlow("")
     val manual = MutableStateFlow(false)
     var generation = 0
@@ -67,7 +74,19 @@ class ScreenControl {
         }
     }
 
-    suspend fun send(action: suspend () -> Boolean) = input.withLock { manual.value && action() }
+    // Task details only awaits the result. The task's display owns the pending card.
+    suspend fun send(action: suspend () -> Boolean): Boolean {
+        if (!manual.value) return false
+        return gestures.async(start = CoroutineStart.UNDISPATCHED) {
+            // Reopening details must not queue another gesture behind an approval.
+            if (!input.tryLock()) return@async false
+            try {
+                manual.value && action()
+            } finally {
+                input.unlock()
+            }
+        }.await()
+    }
 
     suspend fun begin() {
         gate.lock()
@@ -99,6 +118,7 @@ class ScreenControl {
 
     @Synchronized fun close() {
         closed = true
+        gestures.cancel()
         help.value = ""
         manual.value = false
         cycle?.complete(Unit)

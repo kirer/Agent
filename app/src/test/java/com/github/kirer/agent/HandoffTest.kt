@@ -2,6 +2,8 @@ package com.github.kirer.agent
 
 import com.github.kirer.agent.execution.ScreenControl
 import com.github.kirer.agent.orchestrator.Conclusion
+import com.github.kirer.agent.policy.ApprovalSource
+import com.github.kirer.agent.policy.DisplayClicks
 import com.github.kirer.agent.runtime.PublicArticle
 import com.github.kirer.agent.runtime.WebPage
 import kotlinx.coroutines.*
@@ -9,6 +11,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HandoffTest {
+    @Test fun gestureCardSurvivesLeavingTaskDetails() = runBlocking {
+        val control = ScreenControl()
+        val clicks = DisplayClicks()
+        val dispatched = CompletableDeferred<Unit>()
+        control.take()
+        try {
+            val details = launch(start = CoroutineStart.UNDISPATCHED) {
+                control.send {
+                    clicks.await("tap", System.currentTimeMillis() + 5000) {}.also {
+                        if (it) dispatched.complete(Unit)
+                    }
+                }
+            }
+            details.cancelAndJoin()
+            assertFalse(dispatched.isCompleted)
+            assertFalse(control.send { true })
+            assertTrue(clicks.decide("tap", true, ApprovalSource.UI_CARD))
+            withTimeout(2000) { dispatched.await() }
+            assertFalse(clicks.decide("tap", true, ApprovalSource.UI_CARD))
+        } finally {
+            control.close()
+        }
+    }
+
+    @Test fun closingTaskDisplayInvalidatesPendingGesture() = runBlocking {
+        val control = ScreenControl()
+        val clicks = DisplayClicks()
+        control.take()
+        val gesture = async(start = CoroutineStart.UNDISPATCHED) {
+            control.send { clicks.await("tap", System.currentTimeMillis() + 5000) {} }
+        }
+        control.close()
+        withTimeout(2000) { gesture.join() }
+        assertTrue(gesture.isCancelled)
+        assertFalse(clicks.decide("tap", true, ApprovalSource.UI_CARD))
+    }
+
     @Test fun agentWaitsForHumanAndInputCompletesBeforeResume() = runBlocking {
         val control = ScreenControl()
         control.take()
