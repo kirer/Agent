@@ -38,7 +38,8 @@ class AgentAccessibilityService : AccessibilityService() {
             return window?.root?.takeIf { it.packageName?.toString() == pkg }
         }
 
-        fun clickByText(text: String): Boolean = instance?.clickText(text) == true
+        fun clickByText(text: String, expectedPackage: String? = null): Boolean =
+            instance?.clickText(text, expectedPackage) == true
     }
 
     private val echoTracker = EchoWindowTracker()
@@ -107,30 +108,33 @@ class AgentAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun clickText(text: String): Boolean {
+    private fun clickText(text: String, expectedPackage: String? = null): Boolean {
         return runCatching {
             val root = rootInActiveWindow ?: return false
-            val windowId = root.windowId
+            // Never click in a window that does not belong to the expected app.
+            if (expectedPackage != null && root.packageName?.toString() != expectedPackage) return false
+            val matches = mutableListOf<AccessibilityNodeInfo>()
+            findNodes(root, text, 0, matches)
+            // Ambiguous matches are not clicked; the caller must disambiguate.
+            if (matches.size != 1) return false
+            val target = matches.single()
+            var clickable: AccessibilityNodeInfo? = target
+            while (clickable != null && !clickable.isClickable) clickable = clickable.parent
+            if (clickable == null) return false
+            // Register the echo window only once a clickable target is actually found.
             echoTracker.register(
                 "click-${SystemClock.uptimeMillis()}",
-                windowId,
+                root.windowId,
                 setOf(AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED),
                 SystemClock.uptimeMillis(),
             )
-            val target = findNode(root, text, 0) ?: return false
-            var clickable: AccessibilityNodeInfo? = target
-            while (clickable != null && !clickable.isClickable) clickable = clickable.parent
-            clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }.getOrDefault(false)
     }
 
-    private fun findNode(node: AccessibilityNodeInfo?, text: String, depth: Int): AccessibilityNodeInfo? {
-        if (node == null || depth > 60) return null
-        if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
-        for (index in 0 until node.childCount) {
-            val found = findNode(node.getChild(index), text, depth + 1)
-            if (found != null) return found
-        }
-        return null
+    private fun findNodes(node: AccessibilityNodeInfo?, text: String, depth: Int, out: MutableList<AccessibilityNodeInfo>) {
+        if (node == null || depth > 60) return
+        if (node.text?.toString() == text || node.contentDescription?.toString() == text) out += node
+        for (index in 0 until node.childCount) findNodes(node.getChild(index), text, depth + 1, out)
     }
 }
