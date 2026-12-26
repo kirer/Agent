@@ -109,8 +109,32 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 内容：`tryAcquire`/`readyDependents` 之前没人调用 → 整个资源锁是死代码。现在 VirtualSearch 的私有 Mutex 换成 `ResourceLockManager`（`GUI_FOREGROUND`）；抢不到锁的任务进入 `WAITING_RESOURCE`，释放后 `readyDependents` FIFO 唤醒。
 - 验收：107 项单测（+2）0 失败。
 
+## T15 小米 10 真机冒烟（2026-12-27）
+
+设备为 Mi 10（umi，a93f43d8，API 31）。初始工作区干净，HEAD 09a5227 相比 1374c5a 仅更新验收文档。默认仓库下 KSP 2.2.21-2.0.5 在线、离线均解析失败，使用本机已有的阿里云仓库初始化脚本和离线缓存后 assembleDebug 通过。用 sh 调用无执行位的 gradlew，未改工程配置。adb install -r 成功，MainActivity 冷启动 Status ok，耗时 2519 ms。本地与设备 base.apk 的 SHA-256 均为 `6986c18789318ea18f526841b7442a1a69b98f4c3d99884cd3d8d092855804fb`。强制重跑 testDebugUnitTest，107 项通过，失败、错误、跳过均为 0。
+
+### T09 设置界面
+
+从设置 → 权限管理 → 应用访问权限，首项原为「照常」。依次切换至「每步确认」「不碰」「照常」，每次均强制停止应用、冷启动、重新进入列表，三次回读均符合预期。恢复「照常」时出现「放宽应用限制？」并二次确认。未改授权开关。
+
+发现非阻塞文案问题。选「每步确认」后，AppAccessPage.kt:188 固定显示「尚未接入逐步审批，自动操作将被拦截。」该分支只判断规则值，未反映已接入的审批逻辑。按冒烟范围保留源码。
+
+### T10–T14 设备组件验证
+
+临时测试包安装被 MIUI 拒绝（INSTALL_FAILED_USER_RESTRICTED）。改用 adb shell 的独立 app_process，加载设备上已安装的 base.apk 和临时测试 DEX。合成输入，Room 使用内存库，SQLite 兼容参数仅在探针进程内初始化。未操作第三方应用或真实审批。
+
+| 项目 | 真机操作与结果 |
+| --- | --- |
+| T10 每步确认 | 给模拟已授权包设置 confirmEach，VirtualDisplayAccess 返回 REQUIRE_APPROVAL。authorize 回调调用 requestDisplayStep，观察到 APPROVAL_CARD，标题为「每步确认」，含 step: 标识和虚拟屏 42。请求仍在等待，取消测试协程。 |
+| T11 空闲超时 | TaskIdleTimeout.run 执行 181 秒无活动等待，实测 180025 ms 返回 null。另用可控时钟验证第 179999 ms 记录活动可重置，达到 180000 ms 后记录活动不能复活。 |
+| T12 接管与交还 | 登录、验证码、支付、captcha 和安全窗口分别命中 LOGIN、OTP、PAYMENT、CAPTCHA、FLAG_SECURE。ScreenControl.awaitTakeover 挂起并置 manual，handBack 后恢复、清空提示，generation 累计增加 5。普通文本未触发。 |
+| T13 job_traces | Step.startTrace 经 AgentRepository 写入 Room 再按 jobId 读回，SCREEN、WRITE 和跳过的 LOOKUP 均与原记录相同。核对固定摘要及跳过状态。SCREEN 有效期 86400000 ms，模拟超过到期点 1 ms 后清理 1 条。 |
+| T14 资源锁 | 创建运行中的父任务和 3 个子任务，协程竞争 GUI_FOREGROUND，每次转换均写入 Room 并回读。1 持锁时 2、3 依次 WAITING_RESOURCE，1 退出后 2 恢复 RUNNING 并独占执行，2 退出后 3 恢复 RUNNING 并执行。 |
+
+未覆盖实际任务的卡片渲染、真人点击与单次放行、空闲结束后的任务状态、真实窗口交还重读、生产库落盘和多应用并发操作。
+
 ## 还不完成
 
 - 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
 - 内置保护名单目前只有 `com.android.systemui`，其余需产品确认。
-- T09/T10 尚未真机验证（设置持久化、审批卡点击链路）。
+- T10 真人审批卡点击链路仍待验证。
