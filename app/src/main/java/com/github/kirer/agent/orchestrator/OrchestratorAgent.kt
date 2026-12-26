@@ -147,7 +147,7 @@ class OrchestratorAgent(
         else null
         val goal = original?.goal ?: requestText
         val priorTurns = original?.let { repository.recentTurns(it.jobId) } ?: turns
-        val priorPlan = previous?.let { repository.latestCheckpoint(it.jobId) }?.takeIf { it.step == 20 }
+        val priorPlan = previous?.let { Conversation.retryCheckpoint(turns, repository::latestCheckpoint) }
         if (goal.length > 3000) return AssistantResult("指令过长，请缩短至 3000 字以内。", false)
         if (approved != null && repository.getAction("mcp-$jobId") != null)
             return AssistantResult("写入已派发，请先核对。", false)

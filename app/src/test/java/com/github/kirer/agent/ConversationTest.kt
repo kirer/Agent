@@ -1,8 +1,12 @@
 package com.github.kirer.agent
 
+import com.github.kirer.agent.data.local.TaskCheckpointEntity
 import com.github.kirer.agent.data.local.TaskEntity
 import com.github.kirer.agent.domain.TaskStatus
 import com.github.kirer.agent.orchestrator.Conversation
+import com.github.kirer.agent.orchestrator.Plan
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -23,6 +27,30 @@ class ConversationTest {
         val turns = listOf(failed.copy(goal = "retry"), failed.copy(goal = "再试一次"), question,
             failed.copy(goal = "Reply only with 47"))
         assertEquals("double", Conversation.original(turns)?.jobId)
+    }
+
+    @Test fun consecutiveRetriesBothRejectLegacyPlanWithoutSavingAnotherCheckpoint() = runBlocking {
+        val original = failed.copy(goal = "京东搜索洗碗机")
+        val state = """{"steps":[{"title":"搜索","kind":"LOOKUP","app":"京东","input":"洗碗机"}]}"""
+        val legacy = TaskCheckpointEntity("legacy", original.jobId, 20, state, 1)
+        val firstRetry = failed.copy(jobId = "retry-1", goal = "再试一次")
+        for (history in listOf(listOf(original), listOf(firstRetry, original))) {
+            val saved = Conversation.retryCheckpoint(history) { id -> legacy.takeIf { it.jobId == id } }
+            assertEquals(legacy, saved)
+            assertNull(Plan.restore(JSONObject(saved!!.stateJson), emptyList(), setOf("京东"), 1) { null })
+        }
+    }
+
+    @Test fun retryCheckpointStopsAtOriginalAndPrefersNewestPlan() = runBlocking {
+        val retry = failed.copy(jobId = "retry-1", goal = "重试")
+        val older = failed.copy(jobId = "older")
+        val history = listOf(retry, failed, older)
+        assertNull(Conversation.retryCheckpoint(history) { id ->
+            check(id != older.jobId)
+            null
+        })
+        val newest = TaskCheckpointEntity("plan", retry.jobId, 20, "{}", 3)
+        assertEquals(newest, Conversation.retryCheckpoint(history) { id -> newest.copy(jobId = id) })
     }
 
     @Test fun includesRepliesAndFailureInChronologicalOrder() {

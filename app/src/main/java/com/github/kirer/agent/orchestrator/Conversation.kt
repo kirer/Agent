@@ -1,5 +1,6 @@
 package com.github.kirer.agent.orchestrator
 
+import com.github.kirer.agent.data.local.TaskCheckpointEntity
 import com.github.kirer.agent.data.local.TaskEntity
 import com.github.kirer.agent.domain.TaskStatus
 import com.github.kirer.agent.model.PiiRedactor
@@ -16,6 +17,17 @@ internal object Conversation {
     }
 
     fun original(turns: List<TaskEntity>) = turns.firstOrNull { !isRetry(it.goal) }
+
+    suspend fun retryCheckpoint(
+        turns: List<TaskEntity>,
+        latest: suspend (String) -> TaskCheckpointEntity?,
+    ): TaskCheckpointEntity? {
+        for (turn in turns) {
+            latest(turn.jobId)?.takeIf { it.step == 20 }?.let { return it }
+            if (!isRetry(turn.goal)) break
+        }
+        return null
+    }
 
     fun describe(newestFirst: List<TaskEntity>): String {
         val turns = JSONArray()
