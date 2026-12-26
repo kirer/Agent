@@ -4,7 +4,6 @@ import com.github.kirer.agent.runtime.TaskIdleTimeout
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -84,16 +83,14 @@ class ScreenControl internal constructor(private val idle: TaskIdleTimeout? = nu
 
     // Task details only awaits the result. The task's display owns the pending card.
     suspend fun send(action: suspend () -> Boolean): Boolean {
-        if (!manual.value) return false
-        return gestures.async(start = CoroutineStart.UNDISPATCHED) {
-            // Reopening details must not queue another gesture behind an approval.
-            if (!input.tryLock()) return@async false
-            try {
-                (manual.value && action()).also { if (it) idle?.record() }
-            } finally {
-                input.unlock()
-            }
-        }.await()
+        // Reserve input before dispatch so handBack cannot overtake this gesture.
+        if (!manual.value || !input.tryLock()) return false
+        val gesture = gestures.async {
+            (manual.value && action()).also { if (it) idle?.record() }
+        }
+        // Also release if the display closes before the IO coroutine starts.
+        gesture.invokeOnCompletion { input.unlock() }
+        return gesture.await()
     }
 
     suspend fun begin() {

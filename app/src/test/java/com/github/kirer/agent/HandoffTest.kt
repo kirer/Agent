@@ -11,15 +11,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HandoffTest {
+    @Test fun gestureStartsOffCallerThread() = runBlocking {
+        val control = ScreenControl()
+        val caller = Thread.currentThread()
+        control.take()
+        try {
+            assertTrue(control.send {
+                withContext(Dispatchers.IO) { assertNotSame(caller, Thread.currentThread()) }
+                true
+            })
+        } finally {
+            control.close()
+        }
+    }
+
     @Test fun gestureCardSurvivesLeavingTaskDetails() = runBlocking {
         val control = ScreenControl()
         val clicks = DisplayClicks()
+        val shown = CompletableDeferred<Unit>()
         val dispatched = CompletableDeferred<Unit>()
         control.take()
         try {
             val details = launch(start = CoroutineStart.UNDISPATCHED) {
                 control.send {
-                    clicks.await("tap", System.currentTimeMillis() + 5000) {}.also {
+                    clicks.await("tap", System.currentTimeMillis() + 5000) { shown.complete(Unit) }.also {
                         if (it) dispatched.complete(Unit)
                     }
                 }
@@ -27,6 +42,7 @@ class HandoffTest {
             details.cancelAndJoin()
             assertFalse(dispatched.isCompleted)
             assertFalse(control.send { true })
+            withTimeout(2000) { shown.await() }
             assertTrue(clicks.decide("tap", true, ApprovalSource.UI_CARD))
             withTimeout(2000) { dispatched.await() }
             assertFalse(clicks.decide("tap", true, ApprovalSource.UI_CARD))
@@ -38,10 +54,12 @@ class HandoffTest {
     @Test fun closingTaskDisplayInvalidatesPendingGesture() = runBlocking {
         val control = ScreenControl()
         val clicks = DisplayClicks()
+        val shown = CompletableDeferred<Unit>()
         control.take()
         val gesture = async(start = CoroutineStart.UNDISPATCHED) {
-            control.send { clicks.await("tap", System.currentTimeMillis() + 5000) {} }
+            control.send { clicks.await("tap", System.currentTimeMillis() + 5000) { shown.complete(Unit) } }
         }
+        withTimeout(2000) { shown.await() }
         control.close()
         withTimeout(2000) { gesture.join() }
         assertTrue(gesture.isCancelled)
