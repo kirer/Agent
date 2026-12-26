@@ -212,3 +212,7 @@ Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug 
 ## T33 第五轮 codex-review 修复（2026-12-27）
 
 - VirtualDisplayAccessTest 无条件断言 BuildConfig.DEBUG 为真 → 按 BUILD_TYPE 验证 Debug 放行、Release 拒绝；testDebugUnitTest 与 testReleaseUnitTest 各 135 通过（7b5e66e）。
+
+## T34 技能 failStreak 三次不灵自动停用（2026-12-27）
+
+- failStreak 之前从没被增加过。现技能执行计划带技能身份，任务结束回写 failStreak（与主任务终态同一 Room 事务）；连续三次失败 → SUSPENDED；成功/重新启用清零；暂停后禁止自动复用。137 项单测。
