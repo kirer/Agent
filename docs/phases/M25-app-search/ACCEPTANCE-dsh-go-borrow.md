@@ -267,3 +267,14 @@ memory/notification/diagnostics 审查的 12 个问题（3 P1 + 6 P2 + 3 P3）�
 - **T56**（中枢自己做）：PII 脱敏漏验证码/密码/API key 变体、先截断后脱敏 → 补规则 + 先脱敏再截断。179 项单测。
 
 剩余：6 P2（响应体无上限、Token 预算可失效、取消后提醒仍触发、MCP 写入提前核对卡、已中止通知仍可标已发送、取消模型请求不能断 IO）+ 4 P3（/approvals 显示过期、通知核对卡仍可点、探针误报、无障碍文本点击缺窗口约束）。
+
+## T57–T62 第二轮模块审查的 P2 修复（2026-12-27，Codex 额度用完，中枢自己做的）
+
+- **T57**：模型响应 readText 无上限 → 逐块读，超 4M 字符抛「模型响应过大」。
+- **T58**：Token 预算并发可绕过 + usage 缺失按 0 计 → 加锁预留 1400 token；usage 缺失按字符估算、负数视为缺失。
+- **T59**：取消主任务后提醒子任务仍触发 → ReminderWorker 检查父任务 CANCELLED 不投递。
+- **T60**：MCP 写入提前显示核对卡 → in-flight 标记；进行中不恢复（>2 分钟残留按未知）；finally 里 endWrite 后再显示。
+- **T61**：ABORTED 仍可标「已发送」 → reconcileOnce 禁止 ABORTED→CONFIRMED。
+- **T62**：取消模型请求不能断 IO → watcher 协程取消时 disconnect。
+
+单测 179 项全过。剩 4 个 P3。
