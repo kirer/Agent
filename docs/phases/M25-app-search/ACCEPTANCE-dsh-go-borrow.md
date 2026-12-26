@@ -182,3 +182,19 @@ codex-review 的 6 个问题（3 P1 + 3 P2）全部修完。单测 113 → 127�
 - **T27**（a5162e0）：手势派发仍存在熄屏竞态；手势协程绑定任务 Job，派发前复核任务存活/屏幕状态/人工控制权。
 
 单测 127 → 132。
+
+## T28 小米 10 真机冒烟（2026-12-27）
+
+通过。HEAD `018b8a0`（含 T27 `a5162e0`），开始时暂存区和工作区均无差异。gradlew 无执行位，改用 `sh gradlew --offline -I /tmp/aliyun.init.gradle.kts testDebugUnitTest --rerun assembleDebug`，沿用本机仓库配置和缓存。构建成功，XML 汇总 132 项，失败、错误、跳过均为 0。
+
+Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug APK 与设备 base.apk 的 SHA-256 均为 `b5d7b935e550a8c27d2f6ee63ead42d8c0a8a99b01e93d602edf19e45972bbb2`。强停后用 `am start -W` 启动 MainActivity，Status ok，LaunchState COLD，TotalTime 2158 ms，随后确认 MainActivity 为 resumed。
+
+在手机独立 app_process 加载已安装的 base.apk 和临时测试 DEX，使用合成输入和 Room 内存库。以下断言连续两轮通过，每轮限时 8 秒。
+
+| 项目 | 复现条件与每轮实测 |
+| --- | --- |
+| T19 审批绑定 | requestDisplayStep 生成待审批卡，含输入动作、控件、窗口 7 和输入摘要，无输入原文。取消等待后独立测试 DisplayStep.dispatch，授权回调固定通过，分别改变目标指纹、输入、动作，3 次均抛 StepInvalid，目标不变时模拟执行 1 次。 |
+| T20 接管死锁 | begin 持有执行权，主动 take 挂起，再触发 Login 自动接管。交还前主动请求已完成，自动请求仍等待。handBack 后自动请求完成，manual=false，generation=1。100/100 次通过。 |
+| T21 取消后状态 | 内存库父任务进入 RUNNING，在 runScreenTask → GraphRunner 中关闭 ScreenControl 再 begin，捕获 Display closed 取消异常。回读父任务和唯一对应任务卡均为 CANCELLED，卡片无 RUNNING 或内部异常信息。 |
+
+未复现三个旧故障。MIUI 初始化独立探针时报告 theme_compatibility.xml 缺失（ENOENT），两轮均继续完成。已清理设备临时 DEX。未点击真实审批、操作第三方应用或从设置撤权，未覆盖完整 UI 链路及 T22–T27 的独立真机场景。
