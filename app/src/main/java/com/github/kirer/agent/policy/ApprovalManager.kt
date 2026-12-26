@@ -105,7 +105,8 @@ class ApprovalManager(
         val actionId = UUID.randomUUID().toString()
         val approvalId = UUID.randomUUID().toString()
         val jobId = "notification-$actionId"
-        val fingerprint = notificationDriver.fingerprint(candidate, action)
+        val fingerprint = ApprovalCanonicalizer.targetFingerprint(candidate, action.index)
+            ?: return ApprovalRequestOutcome.Rejected("无法确认通知会话或回复动作")
         val fields = linkedMapOf(
             "notificationKey" to candidate.key,
             "notificationTitle" to candidate.title,

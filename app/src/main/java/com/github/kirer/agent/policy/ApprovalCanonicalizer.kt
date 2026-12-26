@@ -1,5 +1,6 @@
 package com.github.kirer.agent.policy
 
+import com.github.kirer.agent.notification.NotificationCandidate
 import java.security.MessageDigest
 import java.text.Normalizer
 
@@ -41,22 +42,20 @@ object ApprovalCanonicalizer {
 
     fun hash(payload: CanonicalApprovalPayload): String = sha256(canonicalString(payload))
 
-    fun targetFingerprint(
-        notificationKey: String,
-        packageName: String,
-        actionIndex: Int,
-        actionTitle: String,
-        resultKey: String,
-    ): String {
-        return sha256(
-            listOf(
-                normalize(notificationKey),
-                normalize(packageName),
-                actionIndex.toString(),
-                normalize(actionTitle),
-                normalize(resultKey),
-            ).joinToString("\n"),
+    fun targetFingerprint(candidate: NotificationCandidate, actionIndex: Int): String? {
+        val action = candidate.actions.getOrNull(actionIndex) ?: return null
+        if (candidate.key.isBlank() || candidate.packageName.isBlank() || candidate.title.isBlank() ||
+            candidate.postTime <= 0 || action.index != actionIndex || action.title.isBlank() ||
+            !action.hasRemoteInput || action.resultKey.isNullOrBlank() || action.intentId.isNullOrBlank()
+        ) return null
+
+        // Preserve exact identifiers and field boundaries, including embedded newlines.
+        val fields = listOf(
+            "notification-reply-v2", candidate.key, candidate.packageName, candidate.title, candidate.text,
+            candidate.conversationTitle, candidate.shortcutId, candidate.postTime.toString(),
+            actionIndex.toString(), action.title, action.resultKey, action.intentId,
         )
+        return sha256(fields.joinToString("") { value -> value?.let { "${it.length}:$it" } ?: "-1:" })
     }
 
     fun sha256(value: String): String {
