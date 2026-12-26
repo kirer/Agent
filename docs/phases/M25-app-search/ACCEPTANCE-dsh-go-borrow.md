@@ -166,3 +166,11 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - **T21**：改应用规则 → revoke → 虚拟屏关闭 → CancellationException 向上 → RuntimeManager 重抛但没转终态，任务卡 RUNNING。新增 runScreenTask 事务性 CANCELLED 清理。120 项单测。
 
 还剩 P2 3 个（人工手势审批因返回会话失效、空闲超时与手动操作冲突、熄屏取消不能保证阻止后续滚动）。
+
+## T22–T24 codex-review 的 P2 修复（2026-12-27）
+
+- **T22**（8df0b00）：手势审批由 ScreenControl 持有协程（不再跟随 TaskActivity 组合生命周期），返回会话后审批仍有效。122 项单测。
+- **T23**（62a9514）：人工手势协程继承任务 TaskIdleTimeout；人工接管/审批等待期间暂停空闲计时。125 项单测。
+- **T24**（3f6182d）：实际派发前复核协程状态/屏幕交互状态/当前授权。127 项单测。
+
+codex-review 的 6 个问题（3 P1 + 3 P2）全部修完。单测 113 → 127。
