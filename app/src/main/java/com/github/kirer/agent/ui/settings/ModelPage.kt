@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.github.kirer.agent.BuildConfig
 import com.github.kirer.agent.data.settings.ModelProviderConfig
 import com.github.kirer.agent.model.ModelCatalog
 import kotlinx.coroutines.CancellationException
@@ -19,7 +20,10 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ModelPage(saved: ModelProviderConfig, save: (ModelProviderConfig) -> Unit) {
     var address by remember { mutableStateOf(saved.baseUrl) }
-    val base = ModelCatalog.base(address)
+    val devAddress = BuildConfig.DEBUG && address.startsWith("http://") &&
+        ModelCatalog.base(address, allowDevHttp = true) != null
+    var allowDevHttp by remember(address) { mutableStateOf(address == saved.baseUrl && saved.allowDevHttp && devAddress) }
+    val base = ModelCatalog.base(address, allowDevHttp)
     var key by remember { mutableStateOf(saved.apiKey) }
     var id by remember { mutableStateOf(saved.model) }
     var vision by remember { mutableStateOf(saved.visionEnabled) }
@@ -30,7 +34,8 @@ internal fun ModelPage(saved: ModelProviderConfig, save: (ModelProviderConfig) -
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val valid = base != null && ModelCatalog.valid(id)
-    val config = ModelProviderConfig(base.orEmpty(), key, id, vision, enabled)
+    val keepDisabled = !enabled && address == saved.baseUrl && address.startsWith("http://") && base == null
+    val config = ModelProviderConfig(base ?: address, key, id, vision, enabled, allowDevHttp)
     fun run(block: suspend () -> String) {
         busy = true
         status = ""
@@ -46,16 +51,24 @@ internal fun ModelPage(saved: ModelProviderConfig, save: (ModelProviderConfig) -
     Panel("OpenAI 兼容服务") {
         OutlinedTextField(address, {
             val next = it.trim()
-            if (ModelCatalog.base(next) != base) key = ""
+            if (next != address && (base == null || ModelCatalog.base(next) != base)) key = ""
             address = next
             status = ""
         }, enabled = !busy, singleLine = true, isError = base == null, label = { Text("服务地址") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+        if (devAddress) {
+            Toggle("开发调试 · 允许此地址使用 HTTP", "密钥和会话将以明文发送，仅限可信测试环境", allowDevHttp) {
+                allowDevHttp = it
+                if (!it) enabled = false
+            }
+        } else if (base == null) {
+            Text("请填写有效的 HTTPS 服务地址。")
+        }
         OutlinedTextField(key, { key = it.filterNot(Char::isWhitespace); status = "" },
             label = { Text("API 密钥") }, singleLine = true, enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        if (base != ModelCatalog.base(saved.baseUrl) && key.isEmpty()) Text("地址变更，请重新填写密钥。")
+        if (base != ModelCatalog.base(saved.baseUrl, saved.allowDevHttp) && key.isEmpty()) Text("地址变更，请重新填写密钥。")
     }
     Panel("使用的模型") {
         OutlinedTextField(id, { id = it.trim(); status = "" }, singleLine = true, enabled = !busy,
@@ -63,7 +76,7 @@ internal fun ModelPage(saved: ModelProviderConfig, save: (ModelProviderConfig) -
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(modifier = Modifier.weight(1f), enabled = base != null && !busy, onClick = {
                 run {
-                    options = ModelCatalog.fetch(config.baseUrl, config.apiKey)
+                    options = ModelCatalog.fetch(config.baseUrl, config.apiKey, config.allowDevHttp)
                     picker = options.isNotEmpty()
                     if (picker) "获取到 ${options.size} 个模型" else "服务未返回模型，请手动填写 ID。"
                 }
@@ -74,7 +87,7 @@ internal fun ModelPage(saved: ModelProviderConfig, save: (ModelProviderConfig) -
         if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
         Toggle("视觉输入", "仅在模型支持图片时开启", vision) { vision = it }
         Toggle("启用模型服务", "控制助理的模型调用", enabled) { enabled = it }
-        Button(modifier = Modifier.fillMaxWidth(), enabled = valid && !busy && (!enabled || key.isNotBlank()),
+        Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && (keepDisabled || valid && (!enabled || key.isNotBlank())),
             onClick = { save(config); address = config.baseUrl; status = "已保存 · $id" }) { Text("保存配置") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (image in listOf(false,true)) OutlinedButton(onClick = { run { runProviderTest(config.copy(useRealProvider = true), image) } },

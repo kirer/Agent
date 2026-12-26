@@ -23,7 +23,9 @@ class OpenAiCompatibleModelGateway(
     }
 
     private fun requestCompletion(config: ModelProviderConfig, request: ModelRequest): ModelResponse {
-        if (config.baseUrl.isBlank()) throw IOException("模型地址为空")
+        if (ModelCatalog.base(config.baseUrl, config.allowDevHttp) == null) {
+            throw IOException("请使用 HTTPS 模型地址")
+        }
         if (config.apiKey.isBlank()) throw IOException("模型 API 密钥为空")
         if (request.imageDataUrls.isNotEmpty() && !config.visionEnabled) {
             throw IOException("当前模型未启用视觉输入")

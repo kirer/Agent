@@ -56,6 +56,7 @@ data class ModelProviderConfig(
     val model: String,
     val visionEnabled: Boolean,
     val useRealProvider: Boolean,
+    val allowDevHttp: Boolean = false,
 )
 
 data class McpServerConfig(
@@ -128,8 +129,10 @@ class AppSettings(context: Context) {
 
     fun modelConfig(): ModelProviderConfig {
         val storedKey = prefs.getString(KEY_API_KEY, null)
+        val address = prefs.getString(KEY_BASE_URL, null) ?: DEFAULT_BASE_URL
         return ModelProviderConfig(
-            baseUrl = prefs.getString(KEY_BASE_URL, null) ?: DEFAULT_BASE_URL,
+            baseUrl = address,
+            allowDevHttp = prefs.getString(KEY_DEV_HTTP_ADDRESS, null) == address,
             apiKey = if (storedKey == null) "" else SecretCipher.decrypt(storedKey),
             model = prefs.getString(KEY_MODEL, null) ?: DEFAULT_MODEL,
             visionEnabled = prefs.getBoolean(KEY_VISION, false),
@@ -140,6 +143,7 @@ class AppSettings(context: Context) {
     fun saveModelConfig(config: ModelProviderConfig) {
         prefs.edit()
             .putString(KEY_BASE_URL, config.baseUrl.trim())
+            .putString(KEY_DEV_HTTP_ADDRESS, config.baseUrl.trim().takeIf { config.allowDevHttp })
             .putString(KEY_API_KEY, SecretCipher.encrypt(config.apiKey))
             .putString(KEY_MODEL, config.model.trim())
             .putBoolean(KEY_VISION, config.visionEnabled)
@@ -189,7 +193,8 @@ class AppSettings(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://192.168.1.71:3425/v1"
+        private const val KEY_DEV_HTTP_ADDRESS = "dev_http_address"
+        const val DEFAULT_BASE_URL = "https://192.168.1.71:3425/v1"
         const val DEFAULT_MODEL = "auto/hy4.1-flash"
         private const val PREFS_NAME = "agent_settings"
         private const val KEY_CHAT_SIZE = "chat_text_size"

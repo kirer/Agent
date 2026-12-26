@@ -2,11 +2,36 @@ package com.github.kirer.agent
 
 import com.github.kirer.agent.runtime.WebPage
 import com.github.kirer.agent.orchestrator.*
-import com.github.kirer.agent.model.ModelCatalog
+import com.github.kirer.agent.data.settings.AppSettings
+import com.github.kirer.agent.data.settings.ModelProviderConfig
+import com.github.kirer.agent.model.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
 class ReliabilityTest {
+    @Test fun modelRequiresHttpsByDefault() {
+        assertTrue(AppSettings.DEFAULT_BASE_URL.startsWith("https://"))
+    }
+    @Test fun legacyHttpRequiresConsent() {
+        val legacy = "http://192.168.1.71:3425/v1"
+        assertNull(ModelCatalog.base(legacy))
+        assertEquals(if (BuildConfig.DEBUG) legacy else null, ModelCatalog.base(legacy, allowDevHttp = true))
+        for (host in listOf("example.com", "192.168.1.72", "192.168.1.71.example.com", "user@192.168.1.71")) {
+            assertNull(ModelCatalog.base("http://$host", allowDevHttp = true))
+        }
+    }
+
+    @Test fun directModelCallsRejectStoredHttpBeforeConnecting() = runBlocking {
+        val config = ModelProviderConfig("http://127.0.0.1:1/v1", "test", AppSettings.DEFAULT_MODEL, false, true)
+        val gateway = OpenAiCompatibleModelGateway({ config })
+        val request = ModelRequest(null, ModelTier.FAST, "", "", emptyList(), emptyList(), null,
+            TokenBudget(1, 1, 1), PiiRedactionPolicy())
+        val chat = runCatching { gateway.complete(request) }.exceptionOrNull()
+        val catalog = runCatching { ModelCatalog.fetch(config.baseUrl, config.apiKey) }.exceptionOrNull()
+        assertEquals("请使用 HTTPS 模型地址", chat?.message)
+        assertEquals("请使用 HTTPS 模型地址", catalog?.message)
+    }
     private fun parse(raw: String) = Plan.parse(PlannerReply.decode(raw).getJSONArray("steps"), emptyList(), emptySet())
     @Test fun explicitBrowserReading() {
         assertEquals(listOf("https://example.com"), WebPage.links("Use virtual screen browser to read https://example.com and summarize in Chinese"))

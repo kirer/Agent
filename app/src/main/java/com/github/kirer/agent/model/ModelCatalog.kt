@@ -1,5 +1,6 @@
 package com.github.kirer.agent.model
 
+import com.github.kirer.agent.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -8,10 +9,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 object ModelCatalog {
-    fun base(value: String): String? = runCatching {
+    private val devHosts = setOf("192.168.1.71", "192.168.124.40", "127.0.0.1", "localhost")
+
+    fun base(value: String, allowDevHttp: Boolean = false): String? = runCatching {
         val raw = value.trim().trimEnd('/')
         val uri = URI(raw)
-        require(uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null &&
+        require(uri.scheme == "https" ||
+            (BuildConfig.DEBUG && allowDevHttp && uri.scheme == "http" && uri.host in devHosts))
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null && uri.port in -1..65535 && uri.port != 0)
         if (uri.path.isEmpty()) "$raw/v1" else raw.removeSuffix("/chat/completions")
     }.getOrNull()
@@ -25,7 +30,8 @@ object ModelCatalog {
         }.distinct().sorted()
     }
 
-    suspend fun fetch(base: String, key: String): List<String> = withContext(Dispatchers.IO) {
+    suspend fun fetch(base: String, key: String, allowDevHttp: Boolean = false): List<String> = withContext(Dispatchers.IO) {
+        require(ModelCatalog.base(base, allowDevHttp) != null) { "请使用 HTTPS 模型地址" }
         val connection = URL("$base/models").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 6000
