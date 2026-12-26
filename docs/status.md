@@ -1,5 +1,8 @@
 # 当前状态
 
+M24 应用列表菜单已安装。见[交接](phases/M24-access-menu/HANDOFF.md)。
+
+## M23 历史状态
 M23 统一应用访问权限已安装。见[交接](phases/M23-app-access/HANDOFF.md)。
 
 ## M22 历史状态

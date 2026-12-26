@@ -76,3 +76,4 @@ ts	phase	decision	why	evidence	result
 2026-12-26T06:51:41Z	M21	受限计划归一化、显示屏核验与模型目录	降低误路由与主屏复用风险	docs/phases/M21-reliability/ACCEPTANCE.md	verified-scoped
 2026-12-26T07:06:13Z	M22	合并虚拟屏授权到权限管理	消除重复授权和手工包名录入	docs/phases/M22-permissions/ACCEPTANCE.md	verified-scoped
 2026-12-26T07:13:52Z	M23	虚拟屏按包名显式授权	消除内置应用隐式放行	docs/phases/M23-app-access/ACCEPTANCE.md	verified-scoped
+2026-12-26T07:19:33Z	M24	应用筛选移入页头菜单	释放列表空间	docs/phases/M24-access-menu/ACCEPTANCE.md	verified

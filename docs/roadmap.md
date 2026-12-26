@@ -204,3 +204,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M23 应用访问权限
 
 见[设计](phases/M23-app-access/DESIGN.md)。
+
+## M24 应用列表菜单
+
+见[设计](phases/M24-access-menu/DESIGN.md)。
