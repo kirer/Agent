@@ -96,7 +96,7 @@ object CapabilityProbeRunner {
         val listenerEnabled = NotificationManagerCompat.getEnabledListenerPackages(context)
             .contains(context.packageName)
         val notificationSummary = ProbeNotificationListenerService.summarizeActiveNotifications()
-        results += if (listenerEnabled && notificationSummary.listenerConnected) {
+        results += if (listenerEnabled && notificationSummary.listenerConnected && notificationSummary.error == null) {
             CapabilityProbeResult(
                 id = "notification_listener",
                 title = "通知监听",
