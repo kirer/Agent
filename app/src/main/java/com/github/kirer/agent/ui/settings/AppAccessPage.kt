@@ -185,7 +185,7 @@ internal fun AppAccessPage(settings: AppSettings, back: () -> Unit) {
                         Switch(checked, null)
                     }
                     if (rule == AppRule.CONFIRM) {
-                        Text("尚未接入逐步审批，自动操作将被拦截。", color = c.secondary, fontSize = 13.sp)
+                        Text("每步自动操作前，请在会话中的审批卡片上确认。", color = c.secondary, fontSize = 13.sp)
                     }
                     if (protected) {
                         val exempt = pkg in rules.allowProtected
