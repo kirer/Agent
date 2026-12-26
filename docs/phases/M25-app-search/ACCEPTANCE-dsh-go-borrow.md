@@ -257,3 +257,13 @@ Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug 
 - **T53**（b99e412）：脱敏声明与实际字段不一致 → 明确披露设备信息与精确时间。174 项单测。
 
 memory/notification/diagnostics 审查的 12 个问题（3 P1 + 6 P2 + 3 P3）全部修完。单测 150 → 174。
+
+## T54–T56 第二轮模块审查的 P1 修复（2026-12-27）
+
+一次 executor 只读审查（model/dispatcher/data/accessibility/probe/background）发现 3 P1 + 6 P2 + 4 P3。
+
+- **T54**（2d7897b，Codex）：默认模型地址 HTTP → 默认强制 HTTPS；仅 Debug 可对白名单显式授权明文。177 项单测。
+- **T55**（中枢自己做，Codex 额度用完）：审批后模型配置仍可变 → ModelRequest 加 configSnapshot；网关优先用快照；OrchestratorAgent 按 jobId 存快照并传给子任务。178 项单测。
+- **T56**（中枢自己做）：PII 脱敏漏验证码/密码/API key 变体、先截断后脱敏 → 补规则 + 先脱敏再截断。179 项单测。
+
+剩余：6 P2（响应体无上限、Token 预算可失效、取消后提醒仍触发、MCP 写入提前核对卡、已中止通知仍可标已发送、取消模型请求不能断 IO）+ 4 P3（/approvals 显示过期、通知核对卡仍可点、探针误报、无障碍文本点击缺窗口约束）。
