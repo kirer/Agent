@@ -1,5 +1,9 @@
 # 当前状态
 
+M19 单会话交互、动态清单和低风险技能复用已提交 6f03042。真机已更新，66 项单测通过。见 [验收](phases/M19-assistant/ACCEPTANCE.md) 与 [交接](phases/M19-assistant/HANDOFF.md)。
+
+## M18 历史状态
+
 M18 手动接管与网页 AUI 开发验证已通过，63 项单测、lint 和 Debug 构建通过；设备验收未执行，见 [交接](phases/M18-handoff/HANDOFF.md)。
 
 ## M17 历史状态

@@ -67,3 +67,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M18 人工接管与网页 AUI
 
 见 [需求](phases/M18-handoff/REQUIREMENTS.md)、[设计](phases/M18-handoff/DESIGN.md)、[实现](phases/M18-handoff/IMPLEMENTATION.md)、[验收](phases/M18-handoff/ACCEPTANCE.md) 与 [交接](phases/M18-handoff/HANDOFF.md)。
+
+## M19 会话交互与技能复用
+
+主界面、模型迁移和自动技能见 [实现](phases/M19-assistant/IMPLEMENTATION.md) 和 [真机与模拟器验收](phases/M19-assistant/ACCEPTANCE.md)。

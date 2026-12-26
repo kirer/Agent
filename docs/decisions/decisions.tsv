@@ -71,3 +71,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T14:25:34Z	M16	浏览器专用查询路径	未安装百度应用	docs/phases/M16-browser/ACCEPTANCE.md	partial
 2026-12-22T14:32:24Z	M17	低风险自动执行和受控 AUI	用户要求减少审批及查看实时过程	docs/phases/M17-progress/ACCEPTANCE.md	partial
 2026-12-22T15:05:00Z	M18	显式人工接管与公开网页 AUI	用户会话内接管需求及安全边界	docs/decisions/ADR-0020-handoff.md; docs/phases/M18-handoff/ACCEPTANCE.md	partial
+2026-12-26T06:07:17Z	M19	单会话交互、清单和受控查询复用	降低操作成本和重复规划开销	docs/phases/M19-assistant/ACCEPTANCE.md	partial

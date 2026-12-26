@@ -184,3 +184,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M18 人工接管与网页 AUI
 
 见 [需求](phases/M18-handoff/REQUIREMENTS.md) 与 [验收](phases/M18-handoff/ACCEPTANCE.md)。
+
+## M19 会话交互与技能复用
+
+见 [需求](phases/M19-assistant/REQUIREMENTS.md) 与 [设计](phases/M19-assistant/DESIGN.md)。
