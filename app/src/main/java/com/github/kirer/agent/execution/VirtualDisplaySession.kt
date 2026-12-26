@@ -17,6 +17,7 @@ import android.os.Build
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.policy.PolicyEngine
+import com.github.kirer.agent.runtime.recordTaskActivity
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -120,6 +121,7 @@ class VirtualDisplaySession(
         waitingForStep.value = true
         return try {
             container.approvalManager.requestDisplayStep(container.database, owner, pkg, id, label, detail)
+                .also { if (it) recordTaskActivity() }
         } finally {
             waitingForStep.value = false
         }

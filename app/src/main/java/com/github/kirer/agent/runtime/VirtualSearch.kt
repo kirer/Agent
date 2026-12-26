@@ -25,6 +25,7 @@ object VirtualSearch {
         try {
             val id = screen.start().getOrNull() ?: return null
             if (screen.launchPackage(pkg).isFailure) return null
+            recordTaskActivity()
             screen.ready()
             for (action in actions) {
                 val arg = action.substringAfter(':', "")
@@ -80,6 +81,7 @@ object VirtualSearch {
                     if (done) break
                 }
                 if (!done) return null
+                recordTaskActivity()
             }
             null
         } finally {
@@ -94,6 +96,7 @@ object VirtualSearch {
             val id = screen.start().getOrNull() ?: return Outcome("无法创建虚拟屏。", false)
             if (screen.launchPackage(pkg).isFailure)
                 return Outcome("未能在独立虚拟屏启动应用。请检查主屏是否已有该应用窗口。", false)
+            recordTaskActivity()
             screen.ready()
             var opened = false
             var generation = 0
@@ -204,9 +207,9 @@ object VirtualSearch {
                         edit != null && edit.text?.toString() != query -> {
                             reason = "找到输入框，未能填入搜索词。"
                             if (fills++ < 3 && edit.refresh() && !edit.isPassword) {
-                                edit.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
+                                if (edit.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
                                     putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
-                                })
+                                })) recordTaskActivity()
                                 lastAction = now
                             }
                         }
@@ -214,6 +217,7 @@ object VirtualSearch {
                             reason = "已填入搜索词，未找到可点击的搜索按钮。"
                             val submit = search.lastOrNull { "搜索" in labels(it) || "Search" in labels(it) }
                             if (submit != null && click(submit)) {
+                                recordTaskActivity()
                                 submitted = true
                                 lastAction = now
                             }
@@ -224,6 +228,7 @@ object VirtualSearch {
                                 n.viewIdResourceName?.substringAfterLast('/') in setOf("search_bar","search_box","search_input")
                             }
                             if (entry != null && click(entry)) {
+                                recordTaskActivity()
                                 opened = true
                                 lastAction = now
                             }

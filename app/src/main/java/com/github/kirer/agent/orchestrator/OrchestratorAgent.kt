@@ -46,6 +46,7 @@ class OrchestratorAgent(
         while (true) {
             try {
                 val reply = gateway.complete(request)
+                recordTaskActivity()
                 synchronized(modelBackoff) {
                     modelBackoff.onConnected(SystemClock.elapsedRealtime())
                 }
@@ -265,6 +266,7 @@ class OrchestratorAgent(
             repository.createTask(id, "${i + 1} · ${step.title}", step.input, TaskBudget(), "$jobId/$i/$id",
                 jobId, step.after.firstOrNull()?.let { ids[it] })
             check(repository.transition(id, setOf(TaskStatus.QUEUED), TaskStatus.RUNNING, "子任务执行中"))
+            recordTaskActivity()
             val result = try {
                 if (inputs.any { !it.ok }) Outcome("上游任务未完成，已跳过", false)
                 else withTimeoutOrNull(if (step.app.isNotEmpty()) 720000L else 100000L) {
@@ -284,6 +286,7 @@ class OrchestratorAgent(
             } catch (e: CancellationException) { throw e } catch (_: BudgetReached) { Outcome("今日模型预算已用完", false) } catch (e: Exception) { Outcome("子任务执行失败（${e.javaClass.simpleName}）", false) }
             currentCoroutineContext().ensureActive()
             repository.transition(id, setOf(TaskStatus.RUNNING), if (result.ok) TaskStatus.SUCCEEDED else TaskStatus.FAILED, result.text)
+            recordTaskActivity()
             result
         }
         val details = outcomes.mapIndexed { i, r -> "${plan.steps[i].title} · ${if (r.ok) "完成" else "失败"}\n${r.text.take(if (outcomes.size == 1) 3000 else 1200)}" }.joinToString("\n")
