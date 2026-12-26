@@ -208,3 +208,7 @@ Mi 10（umi，API 31）执行 `adb -d install -r` 返回 Success。本地 debug 
 
 - **T31**：浏览器交还后观察循环没统一用 ScreenRoute.safe()，敏感页（确认订单/转账）可能继续提取 → ScreenControl.awaitTakeover() 统一判定。133 项单测。
 - **T32**（4ca4ba1）：T29 无条件要 Shizuku 权限误伤 Debug 自有测试应用 → 仅 Debug + 本应用包名完全匹配才豁免；跨应用严格阻断。135 项单测。
+
+## T33 第五轮 codex-review 修复（2026-12-27）
+
+- VirtualDisplayAccessTest 无条件断言 BuildConfig.DEBUG 为真 → 按 BUILD_TYPE 验证 Debug 放行、Release 拒绝；testDebugUnitTest 与 testReleaseUnitTest 各 135 通过（7b5e66e）。
