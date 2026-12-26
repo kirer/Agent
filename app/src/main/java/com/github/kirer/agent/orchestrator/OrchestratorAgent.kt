@@ -174,15 +174,10 @@ class OrchestratorAgent(
                         saved.getString("model") != config.baseUrl + "|" + config.model)) {
                     return AssistantResult("授权过期或模型设置已变化，请重新提交。", false)
                 }
-                val skill = if (saved.has("skillId")) {
-                    skills.getLatest(saved.getString("skillId"))?.takeIf {
-                        it.version == saved.getInt("skillVersion") &&
-                            SkillLifecyclePolicy.stateAfterUpgrade(it, com.github.kirer.agent.BuildConfig.VERSION_CODE) == SkillLifecycleState.ACTIVE
-                    } ?: return AssistantResult("技能已暂停或版本已变，请查看 /skills。", false)
-                } else null
                 try {
-                    Plan.parse(saved.getJSONArray("steps"), tools, apps, skill)
-                } catch (_: Exception) { return AssistantResult("原计划中的工具已不可用或定义已变，请重新提交。", false) }
+                    Plan.restore(saved, tools, apps, com.github.kirer.agent.BuildConfig.VERSION_CODE, skills::getLatest)
+                        ?: return AssistantResult("无法确认原计划的技能状态或版本，请查看 /skills 后重新提交。", false)
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { return AssistantResult("原计划中的工具已不可用或定义已变，请重新提交。", false) }
             }
             direct != null -> {
                 if (direct.app !in apps) return AssistantResult("请在设置 → 权限管理 → 应用访问权限中允许目标应用。", false)

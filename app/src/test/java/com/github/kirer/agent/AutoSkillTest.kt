@@ -39,6 +39,26 @@ class AutoSkillTest {
         assertFalse(plan.checkpoint().has("skillId"))
     }
 
+    @Test fun checkpointRestoreRejectsUnverifiableOrSuspendedSkills() = kotlinx.coroutines.runBlocking {
+        val active = draft("相机").copy(lifecycleState = SkillLifecycleState.ACTIVE)
+        val apps = setOf("京东")
+        suspend fun restore(saved: JSONObject, current: SkillDefinition) =
+            Plan.restore(saved, emptyList(), apps, 1) { id -> current.takeIf { it.skillId == id } }
+        val suspended = active.copy(lifecycleState = SkillLifecycleState.SUSPENDED)
+        val manual = Workflow.bind(active, listOf("耳机"), emptyList(), apps)
+        val automatic = requireNotNull(AutoSkill.match("京东搜索耳机", listOf(active), emptyList(), apps, 1))
+        for (run in listOf(manual, automatic)) {
+            val legacy = JSONObject().put("steps", org.json.JSONArray(run.encode()))
+            assertNull(restore(legacy, suspended))
+            for (key in listOf("skillId", "skillVersion"))
+                assertNull(restore(run.checkpoint().apply { remove(key) }, active))
+            assertNull(restore(run.checkpoint(), suspended))
+            assertNull(restore(run.checkpoint(), active.copy(version = 2)))
+            assertEquals(active, restore(run.checkpoint(), active)?.skill)
+        }
+        assertEquals(plan.encode(), restore(plan.checkpoint(), suspended)?.encode())
+    }
+
     @Test fun directSearchOnlyCreditsTheSameLookup() {
         val active = draft("相机").copy(version = 2, lifecycleState = SkillLifecycleState.ACTIVE)
         val goal = "京东搜索耳机"

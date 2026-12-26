@@ -2,6 +2,8 @@ package com.github.kirer.agent.orchestrator
 
 import com.github.kirer.agent.runtime.Capability
 import com.github.kirer.agent.skill.SkillDefinition
+import com.github.kirer.agent.skill.SkillLifecyclePolicy
+import com.github.kirer.agent.skill.SkillLifecycleState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -26,7 +28,8 @@ data class Outcome(val text: String, val ok: Boolean)
 
 class Plan(val steps: List<Step>, val skill: SkillDefinition? = null) {
     fun checkpoint() = JSONObject().put("steps", JSONArray(encode())).apply {
-        skill?.let { put("skillId", it.skillId).put("skillVersion", it.version) }
+        if (skill == null) put("standalone", true)
+        else put("skillId", skill.skillId).put("skillVersion", skill.version)
     }
 
     val external get() = steps.any { it.kind != "THINK" }
@@ -39,6 +42,21 @@ class Plan(val steps: List<Step>, val skill: SkillDefinition? = null) {
     }
 
     companion object {
+        internal suspend fun restore(
+            saved: JSONObject, tools: List<Capability>, apps: Set<String>, appVersion: Int,
+            latest: suspend (String) -> SkillDefinition?,
+        ): Plan? {
+            // Legacy checkpoints omitted identity even for skills. Only explicit standalone plans can skip validation.
+            if (saved.opt("standalone") == true && !saved.has("skillId") && !saved.has("skillVersion"))
+                return parse(saved.getJSONArray("steps"), tools, apps)
+            if (!saved.has("skillId") || !saved.has("skillVersion")) return null
+            val skill = latest(saved.getString("skillId"))?.takeIf {
+                it.version == saved.getInt("skillVersion") &&
+                    SkillLifecyclePolicy.stateAfterUpgrade(it, appVersion) == SkillLifecycleState.ACTIVE
+            } ?: return null
+            return parse(saved.getJSONArray("steps"), tools, apps, skill)
+        }
+
         fun parse(array: JSONArray, tools: List<Capability>, apps: Set<String>, skill: SkillDefinition? = null): Plan {
             require(array.length() in 1..6)
             return Plan((0 until array.length()).map { i ->
