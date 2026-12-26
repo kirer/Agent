@@ -20,6 +20,7 @@ import android.os.Build
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.policy.PolicyEngine
+import com.github.kirer.agent.runtime.ScreenRoute
 import com.github.kirer.agent.runtime.TaskIdleTimeout
 import com.github.kirer.agent.runtime.recordTaskActivity
 import kotlinx.coroutines.currentCoroutineContext
@@ -147,8 +148,10 @@ class VirtualDisplaySession(
             if (pkg == context.packageName) eligible()
             else access.authorize(pkg) {
                 approved = approveStep(pkg, id, pending.label, pending.detail)
-                approved && !SecureWindow.onDisplay(id)
+                approved
             }
+        }, awaitTakeover = {
+            approved && recheckPage(id, pkg)
         }, current = {
             if (!nodes.all { it.refresh() } || !valid() ||
                 AgentAccessibilityService.displayRoot(id, pkg) != root ||
@@ -161,6 +164,44 @@ class VirtualDisplaySession(
         }, interactive = {
             context.getSystemService(PowerManager::class.java)?.isInteractive == true
         }, perform = node::executeStep)
+    }
+
+    // A prompt can appear outside the approved node without changing its fingerprint.
+    private suspend fun recheckPage(id: Int, pkg: String): Boolean {
+        if (displayId != id || target != pkg || active.value !== this) throw StepInvalid()
+        if (SecureWindow.onDisplay(id)) return control.awaitTakeover(emptyList(), secureWindow = true)
+        val root = AgentAccessibilityService.displayRoot(id, pkg) ?: throw StepInvalid()
+        if (!root.refresh()) throw StepInvalid()
+        val texts = mutableListOf<String>()
+        var password = false
+        var incomplete = false
+        var remaining = 900
+        fun visit(node: Node, depth: Int) {
+            if (depth > 42 || remaining-- <= 0) {
+                incomplete = true
+                return
+            }
+            if (node.isVisibleToUser) {
+                if (node.isPassword) {
+                    password = true
+                    return
+                }
+                node.text?.let { texts.add(it.toString()) }
+                node.contentDescription?.let { texts.add(it.toString()) }
+            }
+            for (i in 0 until node.childCount) {
+                if (remaining <= 0) {
+                    incomplete = true
+                    break
+                }
+                val child = node.getChild(i)
+                if (child == null) incomplete = true else visit(child, depth + 1)
+            }
+        }
+        visit(root, 0)
+        if (control.awaitTakeover(texts, sensitiveForm = password || !ScreenRoute.safe(texts))) return true
+        if (incomplete) throw StepInvalid()
+        return false
     }
 
     internal val waitingForStep = kotlinx.coroutines.flow.MutableStateFlow(false)

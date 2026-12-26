@@ -26,10 +26,11 @@ internal data class DisplayStep(val action: Int, val control: String, val finger
         current: () -> DisplayStep?,
         authorizedNow: () -> Boolean,
         interactive: () -> Boolean,
+        awaitTakeover: suspend () -> Boolean = { false },
         perform: (Int, String?) -> Boolean,
     ): Boolean {
         currentCoroutineContext().ensureActive()
-        if (!authorize(this) || current() != this) throw StepInvalid()
+        if (!authorize(this) || awaitTakeover() || current() != this) throw StepInvalid()
         if (!authorizedNow()) throw StepInvalid()
         if (!interactive()) throw ScreenOff()
         currentCoroutineContext().ensureActive()

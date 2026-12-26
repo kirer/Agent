@@ -7,6 +7,7 @@ import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.policy.DisplayClicks
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.runtime.ScreenOff
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
@@ -86,6 +87,38 @@ class VirtualDisplayAccessTest {
         locked = false
         assertFalse(access.authorize(app) { allowed.remove(app); true })
         assertFalse(access.authorize(app) { error("revoked app must not prompt") })
+    }
+
+    @Test fun newPromptDuringApprovalDiscardsUnchangedClick() = runBlocking {
+        for (prompt in listOf("请登录", "确认支付")) {
+            val control = ScreenControl()
+            val step = DisplayStep(Node.ACTION_CLICK, "搜索", "same-target", null)
+            var visible = listOf("搜索")
+            var sent = false
+            control.begin()
+            try {
+                assertFalse(control.awaitTakeover(visible))
+                val result = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    runCatching {
+                        step.dispatch(
+                            authorize = { visible = visible + prompt; true },
+                            awaitTakeover = { control.awaitTakeover(visible) },
+                            current = { step },
+                            authorizedNow = { true },
+                            interactive = { true },
+                        ) { _, _ -> sent = true; true }
+                    }
+                }
+                assertFalse(sent)
+                assertTrue(control.manual.value)
+                control.handBack()
+                assertTrue(result.await().exceptionOrNull() is StepInvalid)
+                assertFalse(sent)
+            } finally {
+                control.close()
+                control.end()
+            }
+        }
     }
 
     @Test fun screenOffDuringSynchronousRefreshStopsScroll() = runBlocking {

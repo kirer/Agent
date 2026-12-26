@@ -49,11 +49,15 @@ class ScreenControl internal constructor(private val idle: TaskIdleTimeout? = nu
     }
 
     // Called inside begin/end. Keep the cycle lock until the caller discards this frame.
-    internal suspend fun awaitTakeover(texts: List<String>, secureWindow: Boolean = false): Boolean {
-        val reason = TakeoverDecider.decide(texts, secureWindow) ?: return false
+    internal suspend fun awaitTakeover(
+        texts: List<String>, secureWindow: Boolean = false, sensitiveForm: Boolean = false,
+    ): Boolean {
+        val reason = TakeoverDecider.decide(texts, secureWindow)
+        if (reason == null && !sensitiveForm) return false
         synchronized(this) {
             if (closed) throw kotlinx.coroutines.CancellationException("Display closed")
             help.value = when (reason) {
+                null -> "页面含敏感操作，请手动处理"
                 TakeoverReason.FLAG_SECURE -> "受保护窗口，请手动处理"
                 TakeoverReason.LOGIN -> "应用提示登录"
                 TakeoverReason.OTP, TakeoverReason.CAPTCHA -> "应用需要本人验证"
