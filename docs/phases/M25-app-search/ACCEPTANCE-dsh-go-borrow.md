@@ -91,6 +91,12 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 内容：`idleRemainingMs` 纯函数 + `TaskIdleTimeout` 协程上下文元素 + `recordTaskActivity()`；连续 180000ms 无活动结束任务，有效操作重置计时（模型响应/子任务进展/成功的虚拟屏操作/逐步审批通过；普通轮询不算），原 900000ms 总超时保留。
 - 验收：101 项单测（+5）0 失败。未真机三分钟空闲实测。
 
+## T12 TakeoverDecider 接进虚拟屏读取链路（2026-12-27）
+
+- 文件：`execution/ScreenControl.kt`（`awaitTakeover`）、`execution/DisplayGuard.kt`、`runtime/VirtualSearch.kt`、`runtime/BrowserSearch.kt`、`execution/TakeoverPolicyTest.kt`
+- 内容：`TakeoverDecider` 之前是死代码（从未被调用）。现于虚拟屏读取（搜索/导航/浏览器）后调用 `TakeoverDecider.decide`：命中登录/验证码/支付/CAPTCHA/FLAG_SECURE → 交还用户（`manual=true` + 提示文案），交还后重读。
+- 验收：104 项单测（+3）0 失败。未真机端到端验。
+
 ## 还不完成
 
 - 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
