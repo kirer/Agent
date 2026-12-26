@@ -1,8 +1,10 @@
 package com.github.kirer.agent.execution
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -12,10 +14,44 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
 import android.os.Build
+import com.github.kirer.agent.policy.PolicyDecision
+import com.github.kirer.agent.policy.PolicyEngine
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
+
+internal enum class DisplayPurpose {
+    TASK, MAINTENANCE, PROBE;
+
+    fun platformFlags(sdk: Int, canAddTrustedDisplay: Boolean, resolve: (String) -> Int): Int {
+        if (sdk >= 35 && canAddTrustedDisplay) return flags(resolve)
+
+        // Older systems lack focus isolation. Ordinary apps cannot request TRUSTED even on newer systems.
+        val common = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+        val destroyOnRemoval = 1 shl 8 // Hidden flag verified on API 31 and 37.
+        return when (this) {
+            TASK -> common
+            MAINTENANCE -> common or destroyOnRemoval
+            PROBE -> common or destroyOnRemoval or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
+        }
+    }
+
+    fun flags(resolve: (String) -> Int): Int {
+        fun flag(name: String) = resolve("VIRTUAL_DISPLAY_FLAG_$name")
+        return try {
+            val common = flag("PUBLIC") or flag("OWN_CONTENT_ONLY") or flag("SUPPORTS_TOUCH") or
+                flag("TRUSTED") or flag("OWN_FOCUS") or flag("STEAL_TOP_FOCUS_DISABLED")
+            when (this) {
+                TASK -> common
+                MAINTENANCE -> common or flag("DESTROY_CONTENT_ON_REMOVAL")
+                PROBE -> common or flag("DESTROY_CONTENT_ON_REMOVAL") or flag("PRESENTATION")
+            }
+        } catch (cause: Exception) {
+            throw IllegalStateException("displayUnsupported", cause)
+        }
+    }
+}
 
 class VirtualDisplaySession(
     private val context: Context,
@@ -50,10 +86,20 @@ class VirtualDisplaySession(
     @Volatile private var target: String? = null
     private val settings get() = (context.applicationContext as com.github.kirer.agent.AgentApplication).container.settings
 
+    private fun locked(): Boolean {
+        val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return true
+        return keyguard.isKeyguardLocked || keyguard.isDeviceLocked
+    }
+
+    private val access = VirtualDisplayAccess(
+        allowedApps = { settings.allowedApps },
+        locked = ::locked,
+    )
+
     fun permitted(): Boolean {
         val pkg = target ?: return false
-        return if (pkg == context.packageName) com.github.kirer.agent.BuildConfig.DEBUG
-        else com.github.kirer.agent.runtime.AppAccess.eligible(pkg) && pkg in settings.allowedApps
+        return if (pkg == context.packageName) com.github.kirer.agent.BuildConfig.DEBUG && !locked()
+        else access.permitted(pkg)
     }
 
     @Synchronized
@@ -73,15 +119,20 @@ class VirtualDisplaySession(
         control.send {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val id = displayId
-                if (!permitted() || id <= 0 || active.value !== this@VirtualDisplaySession || !ShizukuBridge.hasPermission())
+                val pkg = target ?: return@withContext false
+                if (id <= 0 || active.value !== this@VirtualDisplaySession || !ShizukuBridge.hasPermission())
                     return@withContext false
                 val start = listOf(x.coerceIn(0, width - 1).toString(), y.coerceIn(0, height - 1).toString())
                 val action = if (duration < 450 && kotlin.math.abs(x-endX) + kotlin.math.abs(y-endY) < 20)
                     listOf("tap") + start
                 else listOf("swipe") + start + listOf(endX.coerceIn(0, width - 1).toString(),
                     endY.coerceIn(0, height - 1).toString(), duration.coerceIn(80, 2500).toString())
-                runCatching { ShizukuBridge.runShellCommand(listOf("input", "touchscreen", "-d", id.toString()) + action)
-                    .startsWith("exit=0 ") }.getOrDefault(false)
+                runCatching {
+                    access.dispatch(pkg) {
+                        ShizukuBridge.runShellCommand(listOf("input", "touchscreen", "-d", id.toString()) + action)
+                            .startsWith("exit=0 ")
+                    }
+                }.getOrDefault(false)
             }
         }
 
@@ -92,11 +143,17 @@ class VirtualDisplaySession(
 
     val displayId: Int get() = display?.display?.displayId ?: -1
 
-    fun start(): Result<Int> = runCatching {
+    // Existing public searches are disposable. Their windows must not migrate to the main display.
+    fun start(): Result<Int> = start(if (accessibleDisplay) DisplayPurpose.MAINTENANCE else DisplayPurpose.PROBE)
+
+    internal fun start(purpose: DisplayPurpose): Result<Int> = runCatching {
+        val flags = purpose.platformFlags(
+            Build.VERSION.SDK_INT,
+            context.checkSelfPermission("android.permission.ADD_TRUSTED_DISPLAY") == PackageManager.PERMISSION_GRANTED,
+        ) { DisplayManager::class.java.getDeclaredField(it).getInt(null) }
         val manager = context.getSystemService(DisplayManager::class.java)
             ?: error("DisplayManager unavailable")
         val imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
-        reader = imageReader
         imageReader.setOnImageAvailableListener({ ir ->
             runCatching {
                 val image = ir.acquireLatestImage() ?: return@runCatching
@@ -104,23 +161,33 @@ class VirtualDisplaySession(
             }
         }, Handler(Looper.getMainLooper()))
         val density = context.resources.displayMetrics.densityDpi
-        // Android's hidden VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL.
-        // Without it public display tasks migrate to the user's main display on release.
-        val destroyOnRemoval = 1 shl 8
-        @android.annotation.SuppressLint("WrongConstant")
-        val virtualDisplay = manager.createVirtualDisplay(
-            "AgentVirtualScreen",
-            width,
-            height,
-            density,
-            imageReader.surface,
-            if (accessibleDisplay)
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or destroyOnRemoval
-            else 0,
-        ) ?: error("createVirtualDisplay returned null")
+        val virtualDisplay = try {
+            @android.annotation.SuppressLint("WrongConstant")
+            val created = manager.createVirtualDisplay(
+                "AgentVirtualScreen", width, height, density, imageReader.surface, flags,
+            ) ?: error("displayUnsupported")
+            if (created.display.displayId <= 0) {
+                created.release()
+                error("displayUnsupported")
+            }
+            created
+        } catch (cause: Exception) {
+            imageReader.close()
+            throw IllegalStateException("displayUnsupported", cause)
+        }
+        val id = virtualDisplay.display.displayId
+        reader = imageReader
         display = virtualDisplay
-        virtualDisplay.display.displayId
+        runCatching { setImePolicyHide(id) }
+        id
+    }
+
+    private fun setImePolicyHide(displayId: Int) {
+        val service = Class.forName("android.view.WindowManagerGlobal")
+            .getMethod("getWindowManagerService").invoke(null)
+        Class.forName("android.view.IWindowManager")
+            .getMethod("setDisplayImePolicy", Integer.TYPE, Integer.TYPE)
+            .invoke(service, displayId, 2) // DISPLAY_IME_POLICY_HIDE
     }
 
     fun launchWeb(target: String, browser: String): Result<Unit> = runCatching {
@@ -129,9 +196,10 @@ class VirtualDisplaySession(
         this.target = browser
         check(permitted())
         DisplayGuard.checkPlacement(browser, id, false)
-        check(permitted())
-        val result = ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
-            "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", target, "-p", browser))
+        val result = access.dispatch(browser) {
+            ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
+                "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", target, "-p", browser))
+        }
         check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
         DisplayGuard.checkPlacement(browser, id, true)
     }
@@ -142,7 +210,7 @@ class VirtualDisplaySession(
         if (com.github.kirer.agent.BuildConfig.DEBUG && packageName == context.packageName && Build.VERSION.SDK_INT >= 26) {
             val screen = requireNotNull(display).display
             Handler(Looper.getMainLooper()).post {
-                if (screen.isValid) {
+                if (screen.isValid && permitted()) {
                     val type = Class.forName(context.packageName + ".ScreenFixture")
                     val constructor = type.getConstructor(Context::class.java, android.view.Display::class.java)
                     fixture = (constructor.newInstance(context, screen) as android.app.Presentation).apply { show() }
@@ -165,11 +233,12 @@ class VirtualDisplaySession(
         val id = displayId
         check(id > 0 && ShizukuBridge.hasPermission())
         DisplayGuard.checkPlacement(packageName, id, false)
-        check(permitted())
-        val result = ShizukuBridge.runShellCommand(
-            listOf("am", "start", "-W", "--display", id.toString(),
-                "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),
-        )
+        val result = access.dispatch(packageName) {
+            ShizukuBridge.runShellCommand(
+                listOf("am", "start", "-W", "--display", id.toString(),
+                    "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),
+            )
+        }
         check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
         DisplayGuard.checkPlacement(packageName, id, true)
     }
@@ -210,5 +279,28 @@ class VirtualDisplaySession(
         val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
         return bitmap
+    }
+}
+
+internal class VirtualDisplayAccess(
+    private val allowedApps: () -> Set<String>,
+    private val locked: () -> Boolean,
+) {
+    private val guard = SafetyGuard(setOf("com.android.systemui"))
+
+    fun permitted(pkg: String): Boolean {
+        // The app access switch is currently the only per-package user policy.
+        val denied = if (pkg in allowedApps()) emptySet() else setOf(pkg)
+        return guard.evaluate(
+            PolicyEngine.ACTION_VIRTUAL_DISPLAY_CONTROL,
+            isLocked = locked(),
+            packageName = pkg,
+            customDenied = denied,
+        ).decision == PolicyDecision.ALLOW
+    }
+
+    fun <T> dispatch(pkg: String, action: () -> T): T {
+        check(permitted(pkg))
+        return action()
     }
 }

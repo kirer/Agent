@@ -7,6 +7,7 @@ import android.view.accessibility.AccessibilityNodeInfo as Node
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
 import kotlinx.coroutines.*
+import com.github.kirer.agent.orchestrator.Outcome
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -86,87 +87,152 @@ object VirtualSearch {
         }
     }
 
-    suspend fun search(context: Context, jobId: String, app: String, query: String): String? = lease.withLock {
-        val pkg = app
-        if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return null
-        if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission()) return null
+    suspend fun search(context: Context, jobId: String, pkg: String, query: String, prices: Boolean): Outcome = lease.withLock {
+        if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return Outcome("请开启无障碍服务。", false)
         val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
         try {
-            val id = screen.start().getOrNull() ?: return null
-            if (screen.launchPackage(pkg).isFailure) return null
+            val id = screen.start().getOrNull() ?: return Outcome("无法创建虚拟屏。", false)
+            if (screen.launchPackage(pkg).isFailure)
+                return Outcome("未能在独立虚拟屏启动应用。请检查主屏是否已有该应用窗口。", false)
             screen.ready()
             var opened = false
             var generation = 0
             var submitted = false
-            var before = emptySet<String>()
-            val rows = linkedSetOf<String>()
-            var scrolls = 0
             var lastAction = 0L
-            withTimeoutOrNull(660000) {
-                for (attempt in 0 until 40) {
-                    delay(450)
-                    screen.control.begin()
-                    try {
-                        if (generation != screen.control.generation) {
-                            generation = screen.control.generation
-                            rows.clear()
-                            before = emptySet()
-                            scrolls = 0
-                            opened = false
-                            submitted = false
-                            lastAction = 0L
+            var reason = "应用已启动，未找到可读取的虚拟屏窗口。"
+            var attempts = 0
+            var fills = 0
+            var pause = ""
+            var blockedFrames = 0
+            while (++attempts <= 48) {
+                if (pause.isNotEmpty()) {
+                    screen.control.take()
+                    if (screen.control.manual.value) screen.control.help.value = pause
+                    pause = ""
+                }
+                delay(450)
+                screen.control.begin()
+                try {
+                    if (generation != screen.control.generation) {
+                        generation = screen.control.generation
+                        attempts = 1
+                        fills = 0
+                        blockedFrames = 0
+                        opened = false
+                        submitted = false
+                    }
+                    if (!screen.permitted()) return Outcome("应用授权已撤销。", false)
+                    val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
+                    val nodes = mutableListOf<Node>()
+                    var budget = 850
+                    fun visit(n: Node, depth: Int) {
+                        if (depth > 32 || budget-- <= 0) return
+                        if (n.isVisibleToUser && n.packageName?.toString() == pkg) nodes += n
+                        for (i in 0 until n.childCount) {
+                            if (budget <= 0) break
+                            n.getChild(i)?.let { visit(it, depth + 1) }
                         }
-                        if (!screen.permitted()) error("App permission revoked")
-                        val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
-                        val nodes = mutableListOf<Node>()
-                        fun visit(n: Node, depth: Int) {
-                            if (depth > 18 || nodes.size >= 450 || n.isPassword) return
-                            if (n.isVisibleToUser) nodes.add(n)
-                            for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, depth + 1) }
-                        }
-                        visit(root, 0)
-                        val edit = nodes.firstOrNull { it.isEditable && it.isEnabled &&
-                            (it.hintText?.contains("搜") == true || it.viewIdResourceName?.contains("search") == true ||
-                                it.text?.toString() == query) }
-                        val button = nodes.firstOrNull { it.isClickable && it.isEnabled &&
-                            (it.text?.toString() == "搜索" || it.contentDescription?.toString() == "搜索") }
-                        val labels = nodes.mapNotNull { it.text?.toString()?.trim() }
-                        if (generation > 0 && !submitted && query in labels &&
-                            labels.any { it != query && it.contains(query, true) }) submitted = true
-                        if (!ScreenRoute.safe(labels)) return@withTimeoutOrNull null
-                        currentCoroutineContext().ensureActive()
-                        if (AgentAccessibilityService.displayRoot(id, pkg)?.windowId != root.windowId) continue
-                        when {
-                            submitted -> {
-                                if (android.os.SystemClock.elapsedRealtime() - lastAction < 1200 || query !in labels) continue
-                                val visible = labels.filter { it !in before && it != query && it.length in 3..180 }
-                                if (visible.none { it.contains(query, true) } && rows.isEmpty()) continue
-                                rows.addAll(visible)
-                                if (scrolls++ >= 2 || rows.size >= 16 ||
-                                    nodes.firstOrNull { it.isScrollable }?.performAction(Node.ACTION_SCROLL_FORWARD) != true) {
-                                    return@withTimeoutOrNull rows.take(20).joinToString("\n").take(1800).ifBlank { null }
-                                }
-                                lastAction = android.os.SystemClock.elapsedRealtime()
+                    }
+                    visit(root, 0)
+                    fun labels(n: Node) = listOfNotNull(n.text, n.contentDescription).map { it.toString().trim() }.filter { it.isNotBlank() }
+                    val texts = nodes.filterNot { it.isPassword }.flatMap(::labels).distinct()
+                    val edits = nodes.filter { it.isEditable && it.isEnabled && !it.isPassword }
+                    val edit = edits.firstOrNull { it.hintText?.contains("搜") == true || it.viewIdResourceName?.contains("search",true) == true ||
+                        it.text?.toString() == query } ?: edits.singleOrNull()?.takeIf { opened || "搜索" in texts }
+                    val search = nodes.filter { n -> labels(n).any { it in setOf("搜索","搜索框","搜一搜","Search") } }
+                    val blocked = nodes.any { it.isPassword } || !ScreenRoute.safe(texts)
+                    if (com.github.kirer.agent.BuildConfig.DEBUG && attempts % 3 == 1)
+                        android.util.Log.d("SearchStage","nodes=${nodes.size} texts=${texts.size} edits=${edits.size} search=${search.size} blocked=$blocked opened=$opened submitted=$submitted hits=${texts.count{it.contains(query)}} money=${texts.count{SearchRows.money.containsMatchIn(it)}}")
+                    if (blocked) {
+                        if (++blockedFrames >= 5) {
+                            pause = when {
+                                texts.any { "验证码" in it || "安全验证" in it } -> "应用需要本人验证"
+                                texts.any { "登录" in it } -> "应用提示登录"
+                                texts.any { "授权" in it } -> "应用提示授权"
+                                texts.any { "支付" in it || "付款" in it } -> "应用显示支付提示"
+                                else -> "应用显示敏感提示"
                             }
-                            edit != null && edit.text?.toString() != query -> {
+                        }
+                        continue
+                    }
+                    blockedFrames = 0
+                    if (attempts == 20 && !submitted && generation == 0) {
+                        pause = "未识别搜索控件，请手动搜索"
+                        continue
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (AgentAccessibilityService.displayRoot(id, pkg)?.windowId != root.windowId) continue
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastAction < 900) continue
+                    fun click(node: Node): Boolean {
+                        var item = node
+                        repeat(4) {
+                            if (!item.isEnabled || item.packageName?.toString() != pkg) return false
+                            if (item.isClickable) return item.refresh() && item.performAction(Node.ACTION_CLICK)
+                            item = item.parent ?: return false
+                        }
+                        return false
+                    }
+                    when {
+                        submitted || generation > 0 && query in texts && texts.any { it != query && it.contains(query) } -> {
+                            reason = if (prices) "已提交搜索，但没有读到能与商品对应的价格。" else "已提交搜索，未读到匹配结果。"
+                            val cards = if (!prices) emptyList() else nodes.filter { node ->
+                                !node.isEditable && labels(node).any { it.contains(query, true) && it.length > query.length }
+                            }.take(12).mapNotNull { title ->
+                                var group = title
+                                for (depth in 0..4) {
+                                    val parts = mutableListOf<String>()
+                                    var remaining = 48
+                                    fun collect(node: Node, level: Int) {
+                                        if (--remaining < 0 || level > 8 || !node.isVisibleToUser || node.isPassword || node.isEditable) return
+                                        parts.addAll(labels(node))
+                                        for (i in 0 until node.childCount) {
+                                            if (remaining < 0) break
+                                            node.getChild(i)?.let { collect(it, level + 1) }
+                                        }
+                                    }
+                                    collect(group, 0)
+                                    if (remaining < 0) break
+                                    SearchRows.card(parts, query)?.let { return@mapNotNull it }
+                                    group = group.parent ?: break
+                                }
+                                null
+                            }
+                            val results = SearchRows.extract(texts + cards, query, prices)
+                            if (results.isNotEmpty() && now - lastAction >= 1800) return Outcome(results.joinToString("\n"), true)
+                        }
+                        edit != null && edit.text?.toString() != query -> {
+                            reason = "找到输入框，未能填入搜索词。"
+                            if (fills++ < 3 && edit.refresh() && !edit.isPassword) {
                                 edit.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
                                     putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
                                 })
+                                lastAction = now
                             }
-                            edit != null && button != null -> {
-                                before = labels.toSet()
-                                submitted = button.performAction(Node.ACTION_CLICK)
-                                lastAction = android.os.SystemClock.elapsedRealtime()
-                            }
-                            !opened && button != null -> opened = button.performAction(Node.ACTION_CLICK)
                         }
-                    } finally { screen.control.end() }
-                }
-                @Suppress("UNREACHABLE_CODE")
-                null
+                        edit != null -> {
+                            reason = "已填入搜索词，未找到可点击的搜索按钮。"
+                            val submit = search.lastOrNull { "搜索" in labels(it) || "Search" in labels(it) }
+                            if (submit != null && click(submit)) {
+                                submitted = true
+                                lastAction = now
+                            }
+                        }
+                        !opened -> {
+                            reason = "未找到可点击的搜索入口。"
+                            val entry = search.firstOrNull() ?: nodes.firstOrNull { n ->
+                                n.viewIdResourceName?.substringAfterLast('/') in setOf("search_bar","search_box","search_input")
+                            }
+                            if (entry != null && click(entry)) {
+                                opened = true
+                                lastAction = now
+                            }
+                        }
+                        else -> reason = "已点击搜索入口，未读到搜索输入框。"
+                    }
+                } finally { screen.control.end() }
             }
-        } finally {
-            screen.stop()
-        }
+            Outcome(reason, false)
+        } finally { screen.stop() }
     }
 }

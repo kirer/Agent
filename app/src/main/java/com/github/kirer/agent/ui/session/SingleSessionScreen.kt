@@ -264,6 +264,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit,
     val plain = p.status == TaskStatus.SUCCEEDED && parts.isEmpty()
     val display by com.github.kirer.agent.execution.VirtualDisplaySession.active.collectAsStateWithLifecycle()
     val live = display?.owner == job
+    val help = if (live) display?.control?.help?.collectAsStateWithLifecycle()?.value.orEmpty() else ""
     fun details() = context.startActivity(Intent(context, TaskActivity::class.java).putExtra("job", job))
     val tint = when (p.status) {
         TaskStatus.SUCCEEDED -> colors.positive
@@ -275,6 +276,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit,
         TaskStatus.SUCCEEDED -> if (parts.any { it.title.contains("技能 ·") }) "已复用技能" else "已完成"
         TaskStatus.FAILED -> if (succeeded > 0) "部分完成" else "未完成"
         TaskStatus.RUNNING -> when {
+            help.isNotEmpty() -> "需要接管"
             parts.isEmpty() -> "正在处理"
             finished == parts.size -> "正在整理结论"
             else -> "正在执行"
@@ -301,6 +303,7 @@ private fun TaskCard(item: SessionItemEntity, onContinue: (String) -> Unit,
                     Glyph(Symbol.Next, "查看任务详情", colors.primary, 15)
                 }
                 val note = when {
+                    help.isNotEmpty() -> "$help，点开任务详情处理后交还"
                     live -> "虚拟屏运行中，点开查看或接管"
                     running -> parts.firstOrNull { it.status == TaskStatus.RUNNING }?.title
                     !p.status.isTerminal -> p.summary

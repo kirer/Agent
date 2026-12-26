@@ -9,6 +9,7 @@ class ScreenControl {
     private val gate = Mutex()
     private val user = Any()
     private val input = Mutex()
+    val help = MutableStateFlow("")
     val manual = MutableStateFlow(false)
     var generation = 0
         private set
@@ -25,6 +26,7 @@ class ScreenControl {
     suspend fun handBack() = input.withLock {
         synchronized(this) {
             if (manual.value) {
+                help.value = ""
                 generation++
                 manual.value = false
                 gate.unlock(user)
@@ -45,6 +47,7 @@ class ScreenControl {
 
     @Synchronized fun close() {
         closed = true
+        help.value = ""
         if (manual.value) {
             manual.value = false
             gate.unlock(user)

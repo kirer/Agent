@@ -77,3 +77,5 @@ ts	phase	decision	why	evidence	result
 2026-12-26T07:06:13Z	M22	合并虚拟屏授权到权限管理	消除重复授权和手工包名录入	docs/phases/M22-permissions/ACCEPTANCE.md	verified-scoped
 2026-12-26T07:13:52Z	M23	虚拟屏按包名显式授权	消除内置应用隐式放行	docs/phases/M23-app-access/ACCEPTANCE.md	verified-scoped
 2026-12-26T07:19:33Z	M24	应用筛选移入页头菜单	释放列表空间	docs/phases/M24-access-menu/ACCEPTANCE.md	verified
+2026-12-27T00:10:00Z	M25-dsh-go	虚拟屏严格 flags 与旧 Android 兼容：待用户在 A/B/C 选方向	小米10 Android12 缺 OWN_FOCUS 与 STEAL_TOP_FOCUS_DISABLED 两 flag，严格校验下虚拟屏不可创建	docs/decisions/ADR-0026-virtual-display-flag-compat.md	proposed
+2026-12-27T00:26:00Z	M25-dsh-go	虚拟屏 flags 按版本+权限分路：sdk>=35且有权限走严格，其余走兼容	用户答「都需要兼容，不同系统版本不同兼容」	docs/decisions/ADR-0026-virtual-display-flag-compat.md	accepted

@@ -7,7 +7,7 @@ import com.github.kirer.agent.runtime.WebPage
 
 object ExecutionRisk {
     private val publicTools = setOf("search_web", "web_search", "search_products", "get_weather", "weather", "search_news", "search_places")
-    private val publicApps = setOf(BrowserSearch.name, "百度", "淘宝", "京东", "哔哩哔哩", "知乎", "小红书", "网易云音乐")
+    private val publicApps = setOf(com.github.kirer.agent.runtime.AppQuery.PDD, BrowserSearch.name, "百度", "淘宝", "京东", "哔哩哔哩", "知乎", "小红书", "网易云音乐")
     private val intent = Regex("搜|查|找|天气|新闻|检索|search|look up|weather|find", RegexOption.IGNORE_CASE)
     private val sensitive = Regex("密码|验证码|身份证|电话|账号|地址|住址|定位|病历|私信|邮件|短信|联系人|银行卡|订单|支付|转账|密钥|登录|上传|删除|不要|禁止|别搜|token|password|private|secret|do not|don't|https?://|@|[0-9]{7}", RegexOption.IGNORE_CASE)
 

@@ -72,6 +72,7 @@ internal fun ScreenControls(jobId: String, stop: (String) -> Unit) {
     val screen = live?.takeIf { it.owner == jobId } ?: return
     key(screen) {
         var open by remember(screen) { mutableStateOf(false) }
+        val help by screen.control.help.collectAsStateWithLifecycle()
         val manual by screen.control.manual.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         var busy by remember(screen) { mutableStateOf(false) }
@@ -106,7 +107,7 @@ internal fun ScreenControls(jobId: String, stop: (String) -> Unit) {
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("虚拟屏", fontWeight = FontWeight.SemiBold)
-                    Text(if (manual) "已接管 · 子任务暂停" else "实时画面 · 自动执行", fontSize = 12.sp,
+                    Text(if (help.isNotEmpty()) help else if (manual) "已接管 · 子任务暂停" else "实时画面 · 自动执行", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.secondary)
                     FilledTonalButton(onClick = { open = true }) { Text("放大查看") }
                     TextButton(enabled = !busy, onClick = { if (!manual) open = true; toggleControl() }) {

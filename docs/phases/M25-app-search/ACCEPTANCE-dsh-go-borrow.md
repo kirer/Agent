@@ -1,0 +1,81 @@
+# dsh-Go 借鉴项验收记录 · 2026-12-26
+
+来源：[docs/research/dsh-go-analysis.md](../../research/dsh-go-analysis.md)。执行：Codex（多 Agent 调度器派发），中枢独立验收。任务均在 `.multi-agent/queue.json`（本地，不提交）。
+
+## T01 虚拟屏 flags：按用途分档 + 严格解析 + 隐藏输入法
+
+- 文件：`app/src/main/java/com/github/kirer/agent/execution/VirtualDisplaySession.kt`、`app/src/test/java/com/github/kirer/agent/execution/DisplayPurposeTest.kt`
+- 内容：新增 `DisplayPurpose` 三档（TASK/MAINTENANCE/PROBE）；flag 逐个反射解析，任一失败抛 `displayUnsupported`，不静默降级；`setImePolicyHide` 反射调用，失败忽略；`displayId<=0` 或创建失败回滚并关闭 ImageReader；`start(purpose)` 新增，`start()` 默认按 `accessibleDisplay` 选档，保留一次性搜索的销毁保护。
+- 验收：`./gradlew testDebugUnitTest` 通过（当时 78 项，0 失败）。
+
+## T02 安全守卫 + 重连退避（独立组件）
+
+- 文件：`execution/SafetyGuard.kt`、`execution/ReconnectBackoff.kt`、`execution/SafetyGuardTest.kt`、`execution/ReconnectBackoffTest.kt`
+- 内容：SafetyGuard 复用 `PolicyEngine.evaluate` 与 `AppAccess.eligible`；锁屏/无效包/自定义禁用/内置保护未授权 → DENY；`allowProtected` 只解除内置保护，不覆盖自定义禁用。ReconnectBackoff：0.5→1→2→4→8 秒，最多 5 次；连续健康 10 秒清零；重复 `onConnected` 不重启窗口。
+- 验收：全量 `testDebugUnitTest` 84 项，0 失败。
+
+## T03 安全守卫接入虚拟屏执行链路
+
+- 文件：`execution/VirtualDisplaySession.kt`、`policy/PolicyEngine.kt`、`execution/VirtualDisplayAccessTest.kt`
+- 内容：`PolicyEngine` 新增 `ACTION_VIRTUAL_DISPLAY_CONTROL`（ALLOW/LOCAL_WRITE）；新增 `VirtualDisplayAccess` 门，`permitted()` 走 SafetyGuard（锁屏、未授权拒绝；内置保护 `com.android.systemui` 默认拒绝）；`launchWeb`/`launchPackage`/`gesture` 三处派发前经 `access.dispatch`。
+- 验收：`./gradlew testDebugUnitTest --rerun-tasks` 87 项，0 失败。新增 3 条回归测试中 2 条在修复前复现了漏拦截（会话中途锁屏、普通授权放行受保护包）。
+
+## T05 真机验证（2026-12-26 至 27）
+
+小米 10（a93f43d8，Android 12 / API 31，targetSdk 35）。设备 base.apk 和本地 app-debug.apk 的 SHA-256 均为 `054ae27625fd428eac2d5a6eb7d50540108c520cfe1caffeb9f51387c744a2f7`。通过 JDWP 在已装应用进程内执行临时探针，未替换 APK、修改授权或放宽隐藏 API 限制。
+
+### T01 创建失败，已定位 displayUnsupported
+
+两轮调用 `VirtualDisplaySession.start(purpose)`，TASK、MAINTENANCE、PROBE 均返回 `IllegalStateException("displayUnsupported")`。首个原因是 `DisplayManager.getDeclaredField("VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH")` 抛出 `NoSuchFieldException`。同进程 logcat 显示 `max-target-o, reflection, denied`，确认系统限制反射访问。单独读取 TRUSTED 也被拒绝（`blocked,test-api, reflection, denied`），OWN_FOCUS 和 STEAL_TOP_FOCUS_DISABLED 也不可见。
+
+严格解析在创建 ImageReader 和调用 createVirtualDisplay 前结束。未得到 displayId，未执行 setImePolicyHide，IME 隐藏未验证。复查 dumpsys display 无 AgentVirtualScreen。保留严格失败行为。
+
+### T03 同一会话的派发前守卫通过
+
+从同一个 VirtualDisplaySession 取得实际 VirtualDisplayAccess，使用已授权的 com.xunmeng.pinduoduo 调用 permitted 和 dispatch。派发动作仅计数，未启动目标应用。按休眠键后再唤醒并解除无密码锁屏，每次用 dumpsys window policy 核对 showing。
+
+| 状态 | isKeyguardLocked | isDeviceLocked | permitted | dispatch 回调次数 |
+| --- | --- | --- | --- | --- |
+| 初始解锁 | false | false | true | 1 |
+| 锁屏 | true | false | false | 0（check 抛出 IllegalStateException） |
+| 恢复解锁 | false | false | true | 1 |
+
+本机 secure=false，覆盖了仅 Keyguard 生效的路径。未覆盖凭据锁定。当前 diff 中 launchWeb、launchPackage 和 gesture 的外部派发均调用该守卫，因无可用虚拟屏，三条完整链路未实测。已移除临时探针文件和调试端口转发。
+
+## T04 ReconnectBackoff 接入模型/网关重连
+
+- 文件：`app/src/main/java/com/github/kirer/agent/orchestrator/OrchestratorAgent.kt`
+- 内容：`model()` 改用 `completeWithBackoff(request)`，复用 `ReconnectBackoff`（0.5→1→2→4→8s，最多 5 次；成功后 `onConnected`，连续健康 10s 清零）；保留原瞬时错误判定（SocketTimeout / HTTP 429,500,502,503,504），401 与协程取消不重试；退避状态按实例共享，`synchronized` 保护。
+- 验收：全量 `testDebugUnitTest --rerun-tasks` 87 项，0 失败。
+
+## T06 Android 12 隐藏 API 兼容（后续）
+
+- 文件：`execution/VirtualDisplaySession.kt`、`execution/DisplayPurposeTest.kt`
+- 内容：`DisplayPurpose.platformFlags(sdk, resolve)`；API 31 用经真机 framework.jar 核实的 `SUPPORTS_TOUCH=64`、`TRUSTED=1024`、`DESTROY_CONTENT_ON_REMOVAL=256` 常量，其余必需 flag 仍严格反射；缺失时抛 `displayUnsupported` 并列出缺失项。`DisplayPurposeTest` 增至 5 例。
+- 验收：全量 `testDebugUnitTest --rerun-tasks` 89 项，0 失败。
+
+## T07 按系统版本兼容（用户已决定：都兼容）
+
+- 文件：`execution/VirtualDisplaySession.kt`、`execution/DisplayPurposeTest.kt`
+- 内容：`DisplayPurpose.platformFlags(sdk, canAddTrustedDisplay, resolve)`：`sdk >= 35` 且应用有 `ADD_TRUSTED_DISPLAY` 权限走原严格 flags；其余走兼容组合（`PUBLIC | OWN_CONTENT_ONLY` [+`DESTROY_CONTENT_ON_REMOVAL`=1 shl 8] [+`PRESENTATION`]）。
+- 真机验证（用户确认「不同系统版本不同兼容都要可用」后）：
+  - 小米 10 / Android 12 API 31：三档成功创建 displayId 16、17、18。
+  - HyperOS 4 模拟器 / Android 17 API 37（`emulator-5580`，M610BB）：严格路径创建 9、10、11；模拟无权限的兼容路径 12、13、14。
+  - 两台释放后均无残留 `AgentVirtualScreen`。
+- 验收：全量 `testDebugUnitTest --rerun-tasks` 89 项 0 失败；Debug APK 可构建。
+- 未验证：模拟器拒绝装 debug APK（`INSTALL_FAILED_USER_RESTRICTED`），API 37 普通应用身份未安装实测；虚拟屏内完整搜索/派发、IME 隐藏未验。兼容路径没有焦点隔离（用户接受此代价）。
+
+## T08 小米 10 兼容路径复测（2026-12-27）
+
+Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SHA-256 均为 `95d667a6d64d4888b380d117e33ab1b388a4835ad2d51d37b531261c7a106358`。通过 JDWP 在已装应用进程中调用实际会话方法，未修改授权或隐藏 API 限制。两轮均设置 `accessibleDisplay=true`、`captureFrames=false`，由 `start()` 选择 MAINTENANCE 兼容组合。
+
+**IME 隐藏调用失败。** 每轮创建后对同一 displayId 再调用一次 `setImePolicyHide`，均得到 `NoSuchMethodException: android.view.IWindowManager.setDisplayImePolicy [int, int]`。同进程 logcat 每轮两次记录 `IWindowManager;->setDisplayImePolicy(II)V (blocked, reflection, denied)`。系统在反射查找时拒绝访问，未执行策略写入。`start()` 按设计用 `runCatching` 忽略异常，创建成功不能证明 IME 已隐藏。未触发输入框验证默认键盘行为。
+
+**虚拟屏派发通过。** 两轮启动前均无拼多多活动记录。`launchPackage("com.xunmeng.pinduoduo")` 经授权检查、Shizuku 和前后落屏检查均返回成功（Unit）。独立检查 `dumpsys activity activities`，00:28:51 与 00:29:05 两轮的 MainFrameActivity 分别仅在 Display #19（t709）和 #20（t710），主屏 #0 均无该活动。每轮 `stop()` 后均无 AgentVirtualScreen 或目标活动残留，主屏焦点为 MIUI 桌面。调试端口转发已移除。
+
+## 还不完成
+
+- 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
+- 所有改动**未提交**（用户首次确认时选择不 commit）。
+- 内置保护名单目前只有 `com.android.systemui`，其余需产品确认。
+- 尚未接入自定义禁用名单与「保护应用授权」的界面入口。

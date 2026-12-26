@@ -24,3 +24,6 @@ Thumbs.db
 # Local logs and scratch output
 *.log
 *.hprof
+
+# multi-agent-dev local state
+.multi-agent/
