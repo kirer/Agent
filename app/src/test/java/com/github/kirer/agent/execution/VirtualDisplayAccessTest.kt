@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -175,10 +176,15 @@ class VirtualDisplayAccessTest {
         }
     }
 
-    @Test fun debugFixtureCanObserveWithoutShizuku() {
-        assertTrue(BuildConfig.DEBUG)
+    @Test fun ownPackageCanObserveWithoutShizukuOnlyInDebug() {
         assertFalse(ShizukuBridge.hasPermission())
-        assertFalse(SecureWindow.onDisplay(12, BuildConfig.APPLICATION_ID))
+        if (BuildConfig.BUILD_TYPE == "debug") {
+            assertFalse(SecureWindow.onDisplay(12, BuildConfig.APPLICATION_ID))
+        } else {
+            assertThrows(IllegalStateException::class.java) {
+                SecureWindow.onDisplay(12, BuildConfig.APPLICATION_ID)
+            }
+        }
     }
 
     @Test fun missingShizukuBlocksOtherPackagesEvenInDebug() {
