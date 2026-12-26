@@ -10,6 +10,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+private const val MAX_RESPONSE_CHARS = 4 * 1024 * 1024
+
 class OpenAiCompatibleModelGateway(
     private val configProvider: () -> ModelProviderConfig,
     private val fallback: ModelGateway = FakeModelGateway(),
@@ -76,7 +78,17 @@ class OpenAiCompatibleModelGateway(
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val sb = StringBuilder()
+                val buf = CharArray(8192)
+                while (true) {
+                    val n = reader.read(buf)
+                    if (n < 0) break
+                    if (sb.length + n > MAX_RESPONSE_CHARS) throw IOException("模型响应过大")
+                    sb.append(buf, 0, n)
+                }
+                sb.toString()
+            }.orEmpty()
             if (code !in 200..299) {
                 throw IOException("模型请求失败 HTTP $code")
             }
