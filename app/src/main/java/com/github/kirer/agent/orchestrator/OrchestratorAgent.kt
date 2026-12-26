@@ -120,7 +120,12 @@ class OrchestratorAgent(
         }.awaitAll().flatten().take(48)
     }
 
-    suspend fun execute(jobId: String, requestText: String, approved: String?): AssistantResult? {
+    suspend fun execute(
+        jobId: String,
+        requestText: String,
+        approved: String?,
+        onSkillStarted: (SkillDefinition) -> Unit,
+    ): AssistantResult? {
         val config = settings.modelConfig()
         if (!config.useRealProvider || config.apiKey.isBlank()) return AssistantResult("请在设置中配置真实模型。", false)
         val turns = repository.recentTurns(jobId)
@@ -262,6 +267,7 @@ class OrchestratorAgent(
                 listOf(if (write != null) "确认后立即修改外部服务。授权有效期 5 分钟。" else "结果将交给 ${config.model} 汇总。提醒只在会话内显示，可能延迟。5 分钟内有效。") + plan.describe(tools))
             return null
         }
+        plan.skill?.let(onSkillStarted)
         if (write != null) {
             repository.appendJobTrace(write.startTrace(jobId, 0))
             val cap = tools.single { it.id == write.tool && it.write }

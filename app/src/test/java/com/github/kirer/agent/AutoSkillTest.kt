@@ -2,6 +2,7 @@ package com.github.kirer.agent
 
 import com.github.kirer.agent.orchestrator.*
 import com.github.kirer.agent.skill.*
+import com.github.kirer.agent.runtime.executedSkill
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,6 +36,21 @@ class AutoSkillTest {
             assertEquals(2, saved.getInt("skillVersion"))
         }
         assertFalse(plan.checkpoint().has("skillId"))
+    }
+
+    @Test fun planlessFailuresCountOnlyAfterSkillExecutionStarts() {
+        for (message in listOf("任务超时", "执行异常")) {
+            val failure = AssistantResult(message, false)
+            assertNull(failure.executedSkill(null))
+            var skill = draft("相机").copy(version = 2, lifecycleState = SkillLifecycleState.ACTIVE)
+            repeat(3) {
+                val started = Workflow.bind(skill, listOf("耳机"), emptyList(), setOf("京东")).skill
+                val recorded = failure.executedSkill(started)
+                assertEquals(skill, recorded)
+                skill = SkillLifecyclePolicy.afterExecution(requireNotNull(recorded), failure.success)
+            }
+            assertEquals(SkillLifecycleState.SUSPENDED, skill.lifecycleState)
+        }
     }
 
     @Test fun onlyConsecutiveFailuresSuspendAnActiveSkill() {

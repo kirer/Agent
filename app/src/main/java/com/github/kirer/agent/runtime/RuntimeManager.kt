@@ -3,6 +3,7 @@ package com.github.kirer.agent.runtime
 import android.content.Context
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.orchestrator.*
+import com.github.kirer.agent.skill.SkillDefinition
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -116,11 +117,12 @@ class RuntimeManager(
             val task = repository.getTask(jobId) ?: return@launch
             if (!repository.transition(jobId, setOf(TaskStatus.QUEUED, TaskStatus.PAUSED_BY_USER,
                     TaskStatus.CHECKPOINTED, TaskStatus.RECOVERING), TaskStatus.RUNNING, "正在处理…")) return@launch
+            var startedSkill: SkillDefinition? = null
             val result = try {
                 runScreenTask(context::observeScreenOff, repository::transition, jobId) {
                     withTimeoutOrNull(900000) {
                         TaskIdleTimeout(android.os.SystemClock::elapsedRealtime).run {
-                            assistant.execute(jobId, task.goal, approved)
+                            assistant.execute(jobId, task.goal, approved) { startedSkill = it }
                         }
                     }
                 } ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
@@ -133,7 +135,7 @@ class RuntimeManager(
                 AssistantResult("未能完成任务，请检查模型配置、网络或应用权限。", false)
             }
             ensureActive()
-            if (repository.finishExecution(jobId, result.success, result.text, result.plan?.skill) && result.success && result.plan != null) {
+            if (repository.finishExecution(jobId, result.success, result.text, result.executedSkill(startedSkill)) && result.success && result.plan != null) {
                 assistant.learn(jobId, result.plan, task.goal, result.capabilities)
             }
         }
@@ -163,3 +165,5 @@ internal suspend fun <T> runScreenTask(
     transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, summary)
     throw e
 }
+
+internal fun AssistantResult.executedSkill(started: SkillDefinition?) = plan?.skill ?: started
