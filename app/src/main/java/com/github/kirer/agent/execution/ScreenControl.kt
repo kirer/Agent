@@ -1,5 +1,6 @@
 package com.github.kirer.agent.execution
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -8,7 +9,8 @@ import kotlinx.coroutines.sync.withLock
 /** One lock covers a whole observe/act cycle, never just the final click. */
 class ScreenControl {
     private val gate = Mutex()
-    private val user = Any()
+    // Non-null until end(), even while the current frame is paused for hand-back.
+    private var cycle: CompletableDeferred<Unit>? = null
     private val input = Mutex()
     val help = MutableStateFlow("")
     val manual = MutableStateFlow(false)
@@ -17,11 +19,23 @@ class ScreenControl {
     private var closed = false
 
     suspend fun take() {
-        if (manual.value) return
-        gate.lock(user)
-        synchronized(this) {
-            if (closed) gate.unlock(user) else manual.value = true
+        val requestedAt = synchronized(this) { generation }
+        while (true) {
+            val running = synchronized(this) {
+                if (closed || manual.value || generation != requestedAt) return
+                cycle ?: run {
+                    enterManual()
+                    return
+                }
+            }
+            running.await()
         }
+    }
+
+    // A pending take can finish as soon as the cycle itself requests human input.
+    private fun enterManual() {
+        manual.value = true
+        cycle?.complete(Unit)
     }
 
     // Called inside begin/end. Keep the cycle lock until the caller discards this frame.
@@ -35,7 +49,7 @@ class ScreenControl {
                 TakeoverReason.OTP, TakeoverReason.CAPTCHA -> "应用需要本人验证"
                 TakeoverReason.PAYMENT -> "应用显示支付提示"
             }
-            manual.value = true
+            enterManual()
         }
         manual.first { !it }
         return true
@@ -46,8 +60,9 @@ class ScreenControl {
             if (manual.value) {
                 help.value = ""
                 generation++
+                // A new request must wait for the paused frame to be discarded.
+                if (cycle != null) cycle = CompletableDeferred()
                 manual.value = false
-                if (gate.holdsLock(user)) gate.unlock(user)
             }
         }
     }
@@ -56,19 +71,36 @@ class ScreenControl {
 
     suspend fun begin() {
         gate.lock()
-        if (closed) {
+        try {
+            while (true) {
+                synchronized(this) {
+                    if (closed) throw kotlinx.coroutines.CancellationException("Display closed")
+                    if (!manual.value) {
+                        cycle = CompletableDeferred()
+                        return
+                    }
+                }
+                manual.first { !it }
+            }
+        } catch (failure: Throwable) {
             gate.unlock()
-            throw kotlinx.coroutines.CancellationException("Display closed")
+            throw failure
         }
     }
-    fun end() = gate.unlock()
+
+    fun end() {
+        synchronized(this) {
+            val finished = cycle
+            cycle = null
+            finished?.complete(Unit)
+        }
+        gate.unlock()
+    }
 
     @Synchronized fun close() {
         closed = true
         help.value = ""
-        if (manual.value) {
-            manual.value = false
-            if (gate.holdsLock(user)) gate.unlock(user)
-        }
+        manual.value = false
+        cycle?.complete(Unit)
     }
 }

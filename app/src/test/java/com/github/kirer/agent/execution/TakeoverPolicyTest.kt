@@ -3,12 +3,52 @@ package com.github.kirer.agent.execution
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TakeoverPolicyTest {
+    @Test fun automaticTakeoverCompletesPendingUiRequestBeforeHandBack() = runBlocking {
+        val control = ScreenControl()
+        control.begin()
+        val ui = async(start = CoroutineStart.UNDISPATCHED) { control.take() }
+        assertFalse(ui.isCompleted)
+        val cycle = async(start = CoroutineStart.UNDISPATCHED) {
+            try { control.awaitTakeover(listOf("Login")) } finally { control.end() }
+        }
+        assertTrue(control.manual.value)
+        yield()
+        assertTrue("UI still busy while the cycle waits for hand-back", ui.isCompleted)
+        ui.await()
+        assertFalse(cycle.isCompleted)
+        control.handBack()
+        assertTrue(cycle.await())
+        assertFalse(control.manual.value)
+        assertEquals(1, control.generation)
+    }
+
+    @Test fun earlyHandBackDoesNotReplayPendingRequestOrAdmitNewInputDuringDiscard() = runBlocking {
+        val control = ScreenControl()
+        control.begin()
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { control.take() }
+        val discard = async(start = CoroutineStart.UNDISPATCHED) {
+            control.awaitTakeover(listOf("Login"))
+        }
+        control.handBack()
+        pending.await()
+        assertFalse(control.manual.value)
+        val next = async(start = CoroutineStart.UNDISPATCHED) { control.take() }
+        assertFalse(next.isCompleted)
+        assertTrue(discard.await())
+        control.end()
+        next.await()
+        assertTrue(control.manual.value)
+        control.handBack()
+        assertEquals(2, control.generation)
+    }
+
     @Test fun sensitiveFramesWaitForHandBackAndMustBeDiscarded() = runBlocking {
         val control = ScreenControl()
         for (labels in listOf(listOf("Login"), listOf("请输入验证码"), listOf("确认支付"), emptyList())) {
