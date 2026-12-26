@@ -85,6 +85,12 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 内容：`permitted()` 不再把 `REQUIRE_APPROVAL` 折叠成 false。设了「每步确认」的包：`permitted()` 走 `ApprovalManager.requestDisplayStep` 发审批卡，批准后单次放行并复核 displayId/target；新增 `waitingForStep` 状态。修前新增测试断言失败（复现），修后通过。
 - 验收：96 项单测（+3）0 失败。未真机验审批卡点击链路。
 
+## T11 空闲 3 分钟自动结束任务（2026-12-27）
+
+- 文件：`runtime/TaskIdleTimeout.kt`（新）、`runtime/RuntimeManager.kt`、`runtime/VirtualSearch.kt`、`runtime/BrowserSearch.kt`、`orchestrator/OrchestratorAgent.kt`、`execution/VirtualDisplaySession.kt`、`runtime/TaskIdleTimeoutTest.kt`（新）
+- 内容：`idleRemainingMs` 纯函数 + `TaskIdleTimeout` 协程上下文元素 + `recordTaskActivity()`；连续 180000ms 无活动结束任务，有效操作重置计时（模型响应/子任务进展/成功的虚拟屏操作/逐步审批通过；普通轮询不算），原 900000ms 总超时保留。
+- 验收：101 项单测（+5）0 失败。未真机三分钟空闲实测。
+
 ## 还不完成
 
 - 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
