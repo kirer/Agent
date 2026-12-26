@@ -99,14 +99,18 @@ class OpenAiCompatibleModelGateway(
             val usage = json.optJSONObject("usage")
             return ModelResponse(
                 content = stripCodeFence(content),
-                inputTokens = usage?.optInt("prompt_tokens", 0) ?: 0,
-                outputTokens = usage?.optInt("completion_tokens", 0) ?: 0,
+                inputTokens = usage?.optInt("prompt_tokens", -1)?.takeIf { it >= 0 }
+                    ?: estimateTokens(body.toString() + raw),
+                outputTokens = usage?.optInt("completion_tokens", -1)?.takeIf { it >= 0 }
+                    ?: estimateTokens(content),
                 modelId = json.optString("model", config.model),
             )
         } finally {
             connection.disconnect()
         }
     }
+
+    private fun estimateTokens(text: String): Int = (text.length / 4).coerceAtLeast(1)
 
     private fun stripCodeFence(content: String): String {
         val trimmed = content.trim()
