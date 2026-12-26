@@ -54,7 +54,7 @@ object BrowserSearch {
         val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
         try {
             val id = screen.start().getOrNull() ?: return Outcome("虚拟屏创建失败。", false)
-            if (screen.launchWeb(target, browser).isFailure) return Outcome("无法在虚拟屏打开浏览器。", false)
+            if (screen.launchWeb(target, browser).isFailure) return Outcome("无法确认浏览器仅在虚拟屏运行。请检查 Shizuku 和主屏已有的浏览器窗口。", false)
             screen.ready()
             var error = "未找到目标浏览器窗口。"
             var generation = 0

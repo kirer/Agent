@@ -19,8 +19,10 @@ object WebPage {
     }.getOrDefault(false)
 
     fun links(goal: String): List<String> {
-        val text = goal.trim().replace(Regex("^(?:请)?(?:用|使用)(?:手机|小米)?浏览器"), "")
-        if ((!text.startsWith("https://") && !request.containsMatchIn(text)) || Regex("不要|禁止|取消|别打开|do not|don't", RegexOption.IGNORE_CASE).containsMatchIn(text)) return emptyList()
+        val text = goal.trim().replace(Regex("^(?:请)?(?:帮我)?(?:用|使用|通过)(?:手机|小米|虚拟屏(?:幕)?(?:的)?)?浏览器(?:来)?"), "")
+            .replace(Regex("""^(?:please\s+)?(?:use|using)\s+(?:the\s+)?(?:virtual[ -]screen\s+)?browser\s+(?:to\s+)?""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^(?:请)?帮我"), "")
+        if ((!text.startsWith("https://") && !request.containsMatchIn(text)) || Regex("不要|禁止|取消|别打开|不用|无需|do not|don't|never|without opening", RegexOption.IGNORE_CASE).containsMatchIn(text)) return emptyList()
         val urls = Regex("""https://[^\s，。！？、；）]+""").findAll(text)
             .map { it.value.trimEnd('.', ',', ')') }.distinct().toList()
         return urls.takeIf { it.size in 1..4 && it.all(::accepts) }.orEmpty()

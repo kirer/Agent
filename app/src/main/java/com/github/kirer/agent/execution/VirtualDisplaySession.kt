@@ -1,6 +1,5 @@
 package com.github.kirer.agent.execution
 
-import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.ComponentName
@@ -87,7 +86,7 @@ class VirtualDisplaySession(
         val density = context.resources.displayMetrics.densityDpi
         // Android's hidden VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL.
         // Without it public display tasks migrate to the user's main display on release.
-        val destroyOnRemoval = if (owner != null) 1 shl 8 else 0
+        val destroyOnRemoval = 1 shl 8
         @android.annotation.SuppressLint("WrongConstant")
         val virtualDisplay = manager.createVirtualDisplay(
             "AgentVirtualScreen",
@@ -107,9 +106,11 @@ class VirtualDisplaySession(
     fun launchWeb(target: String, browser: String): Result<Unit> = runCatching {
         val id = requireNotNull(display).display.displayId
         check(id > 0 && ShizukuBridge.hasPermission())
+        DisplayGuard.checkPlacement(browser, id, false)
         val result = ShizukuBridge.runShellCommand(listOf("am", "start", "-W", "--display", id.toString(),
             "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-a", Intent.ACTION_VIEW, "-d", target, "-p", browser))
         check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
+        DisplayGuard.checkPlacement(browser, id, true)
     }
 
     fun launchPackage(packageName: String): Result<Unit> = runCatching {
@@ -136,20 +137,15 @@ class VirtualDisplaySession(
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val component = intent.component?.flattenToShortString()
             ?: error("no launch component for $packageName")
-        if (ShizukuBridge.hasPermission()) {
-            val result = ShizukuBridge.runShellCommand(
-                listOf("am", "start", "--display", displayId.toString(),
-                    "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),
-            )
-            check(result.startsWith("exit=0 ") && (result.contains("Starting:") || result.contains("Status: ok")))
-            return@runCatching Unit
-        }
-        if (Build.VERSION.SDK_INT >= 26) {
-            val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
-            context.startActivity(intent, options)
-        } else {
-            error("Android 8.0+ is required for launchDisplayId fallback")
-        }
+        val id = displayId
+        check(id > 0 && ShizukuBridge.hasPermission())
+        DisplayGuard.checkPlacement(packageName, id, false)
+        val result = ShizukuBridge.runShellCommand(
+            listOf("am", "start", "-W", "--display", id.toString(),
+                "-f", (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).toString(), "-n", component),
+        )
+        check(result.startsWith("exit=0 ") && result.contains("Status: ok"))
+        DisplayGuard.checkPlacement(packageName, id, true)
     }
 
     fun capture(): Bitmap? = lastFrame.get()

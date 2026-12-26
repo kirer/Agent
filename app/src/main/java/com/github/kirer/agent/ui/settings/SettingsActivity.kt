@@ -115,13 +115,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     val settings = container.settings
     val themeMode by settings.themeMode.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val model = remember { settings.modelConfig() }
-    var baseUrl by remember { mutableStateOf(model.baseUrl) }
-    var apiKey by remember { mutableStateOf(model.apiKey) }
-    var modelName by remember { mutableStateOf(model.model) }
-    var visionEnabled by remember { mutableStateOf(model.visionEnabled) }
-    var useRealProvider by remember { mutableStateOf(model.useRealProvider) }
-    var providerStatus by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf(settings.modelConfig()) }
     var smsStatus by remember { mutableStateOf("") }
     var mcpServers by remember { mutableStateOf(settings.mcpServers()) }
     var learn by remember { mutableStateOf(settings.autoRecall) }
@@ -170,46 +164,12 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     val selected = page
                     if (selected != null) DetailHeading(selected)
                     when (selected) {
-                        null -> SettingsIndex(themeMode, modelName, apiKey.isNotBlank(), mcpServers.count { it.enabled },
+                        null -> SettingsIndex(themeMode, model.model, model.apiKey.isNotBlank(), mcpServers.count { it.enabled },
                             learn, screenState, used, ::go)
                         Destination.THEME -> ThemeOptions(themeMode, settings::setThemeMode)
-                        Destination.MODEL -> Panel("连接配置") {
-                            OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text("基础地址") }, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(
-                                apiKey,
-                                { apiKey = it },
-                                label = { Text("API 密钥") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(modelName, { modelName = it }, label = { Text("模型") }, modifier = Modifier.fillMaxWidth())
-                            Toggle("视觉输入", "仅在模型支持图片时开启", visionEnabled) { visionEnabled = it }
-                            Toggle("启用模型服务", "关闭后不发送模型请求", useRealProvider) { useRealProvider = it }
-                            Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                                    settings.saveModelConfig(
-                                        ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, useRealProvider),
-                                    )
-                                    providerStatus = "已保存"
-                            }) { Text("保存配置") }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                                    scope.launch {
-                                        providerStatus = runProviderTest(
-                                            ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, true),
-                                            withImage = false,
-                                        )
-                                    }
-                                }) { Text("文本测试") }
-                                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                                    scope.launch {
-                                        providerStatus = runProviderTest(
-                                            ModelProviderConfig(baseUrl.trim(), apiKey, modelName.trim(), visionEnabled, true),
-                                            withImage = true,
-                                        )
-                                    }
-                        }) { Text("视觉测试") }
-                    }
-                    if (providerStatus.isNotBlank()) Text(providerStatus, style = MaterialTheme.typography.bodySmall)
+                        Destination.MODEL -> ModelPage(model) {
+                            settings.saveModelConfig(it)
+                            model = it
                         }
                         Destination.MCP -> ServerPage(mcpServers) {
                             mcpServers = it
@@ -314,7 +274,7 @@ private fun openSettings(context: Context, action: String) {
     context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-private suspend fun runProviderTest(config: ModelProviderConfig, withImage: Boolean): String {
+internal suspend fun runProviderTest(config: ModelProviderConfig, withImage: Boolean): String {
     val gateway: ModelGateway = OpenAiCompatibleModelGateway({ config })
     val image = if (withImage) {
         val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)

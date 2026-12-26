@@ -38,9 +38,17 @@ class Plan(val steps: List<Step>) {
             require(array.length() in 1..6)
             return Plan((0 until array.length()).map { i ->
                 val v = array.getJSONObject(i)
+                require(v.opt("title") is String && v.opt("input") is String && v.opt("kind") is String)
+                require(!v.has("args") || v.opt("args") is JSONObject)
+                require(!v.has("after") || v.opt("after") is JSONArray)
+                require(listOf("tool", "app").all { !v.has(it) || v.opt(it) is String })
                 val deps = v.optJSONArray("after") ?: JSONArray()
-                val after = (0 until deps.length()).map { deps.getInt(it) }.distinct()
-                require(after.all { it in 0 until i })
+                val after = (0 until deps.length()).map {
+                    val index = deps.get(it)
+                    require(index is Int || index is Long || index is String)
+                    index.toString().toIntOrNull() ?: throw IllegalArgumentException("after")
+                }.distinct()
+                require(after.all { it in 0 until i }) { "after" }
                 val step = Step(v.getString("title").take(48), v.getString("kind"), v.optString("input").trim(),
                     v.optString("tool"), v.optJSONObject("args") ?: JSONObject(), v.optString("app"), after)
                 require(step.title.isNotBlank() && step.input.length in 1..1000)

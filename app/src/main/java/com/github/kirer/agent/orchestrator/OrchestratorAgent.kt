@@ -173,12 +173,13 @@ class OrchestratorAgent(
 无 MCP 可完成的界面浏览，可用 {"kind":"SCREEN","title":"浏览","app":"应用名","input":"TAP:分类|DOWN|READ"}。用 | 分隔，最后 READ。仅允许 TAP:搜索/首页/详情/分类/下一页/视频/文章/路线/最新 等导航文字，FIND:搜索词 填入搜索框，WAIT:文字，DOWN，UP，READ。单纯搜索用 LOOKUP。不得访问敏感页面。
 用户指定浏览器百度搜索时，只用 LOOKUP，app 选「小米浏览器·百度」，input 只放原始搜索词。百度指百度独立应用。\n可搜索应用：${apps.joinToString()}。可用工具（!必填）：${tools.joinToString("\n") { it.descriptor() }.take(3600)}"""
                 var parsed: Plan? = null
+                var correction = "仅返回一个 JSON 对象，answer、blocked、steps 三选一。"
                 for (attempt in 0..1) {
                     val prompt = if (attempt == 0) instructions else instructions +
-                        "\n上次输出无法通过校验。请严格使用 JSON 对象。after 只能引用小于当前序号的非负数，THINK 不带工具，不支持的任务用 blocked。"
+                        "\n上次输出校验失败。$correction 每一步必须有 kind、title、input。无可用工具或应用时不得假装联网，用 blocked 追问。"
                     val output = model(jobId, prompt, goal, contextData)
                     try {
-                        val json = JSONObject(output)
+                        val json = PlannerReply.decode(output)
                         if (json.optString("blocked").isNotBlank()) return AssistantResult(json.getString("blocked"), false)
                         if (!json.has("steps")) {
                             val answer = json.get("answer")
@@ -189,7 +190,9 @@ class OrchestratorAgent(
                         break
                     } catch (_: org.json.JSONException) {
                         repository.appendEvent(jobId, "INVALID_PLAN_JSON")
-                    } catch (_: IllegalArgumentException) {
+                    } catch (e: IllegalArgumentException) {
+                        correction = if (e.message == "after") "after 必须是从 0 开始的整数数组，只能依赖前面步骤，首步为空数组。"
+                        else "steps 为 1 到 6 步数组，THINK 不带工具和应用，LOOKUP 只能用列出的真实工具或应用，参数 args 必须是对象。"
                         repository.appendEvent(jobId, "INVALID_PLAN_SCHEMA")
                     }
                 }
