@@ -1,6 +1,7 @@
 package com.github.kirer.agent.execution
 
 import android.view.accessibility.AccessibilityNodeInfo as Node
+import com.github.kirer.agent.BuildConfig
 import com.github.kirer.agent.data.settings.AppRule
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.ApprovalSource
@@ -172,6 +173,18 @@ class VirtualDisplayAccessTest {
                 control.end()
             }
         }
+    }
+
+    @Test fun debugFixtureCanObserveWithoutShizuku() {
+        assertTrue(BuildConfig.DEBUG)
+        assertFalse(ShizukuBridge.hasPermission())
+        assertFalse(SecureWindow.onDisplay(12, BuildConfig.APPLICATION_ID))
+    }
+
+    @Test fun missingShizukuBlocksOtherPackagesEvenInDebug() {
+        assertFalse(ShizukuBridge.hasPermission())
+        val result = runCatching { SecureWindow.onDisplay(12, BuildConfig.APPLICATION_ID + ".other") }
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
     }
 
     @Test fun missingShizukuPermissionStopsApprovedStep() = runBlocking {

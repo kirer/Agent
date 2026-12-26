@@ -34,7 +34,7 @@ object VirtualSearch {
                     screen.control.begin()
                     try {
                         if (!screen.permitRead()) error("App permission revoked")
-                        if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
+                        if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id, pkg))) continue
                         val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                         val nodes = mutableListOf<Node>()
                         var password = false
@@ -131,7 +131,7 @@ object VirtualSearch {
                         submitted = false
                     }
                     if (!screen.permitRead()) return Outcome("应用授权已撤销。", false)
-                    if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id))) continue
+                    if (screen.control.awaitTakeover(emptyList(), SecureWindow.onDisplay(id, pkg))) continue
                     val root = AgentAccessibilityService.displayRoot(id, pkg) ?: continue
                     val nodes = mutableListOf<Node>()
                     var budget = 850

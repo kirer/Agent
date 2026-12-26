@@ -1,5 +1,7 @@
 package com.github.kirer.agent.execution
 
+import com.github.kirer.agent.BuildConfig
+
 internal object DisplayGuard {
     private val header = Regex("""^Display #(\d+)\b""")
     private val activity = Regex("""\* Hist #\d+: ActivityRecord\{\S+ u\d+ ([\w.]+)/""")
@@ -35,8 +37,11 @@ internal object DisplayGuard {
 
 internal object SecureWindow {
     // Only request window metadata. A protected surface may have no accessibility root.
-    fun onDisplay(id: Int): Boolean {
-        check(ShizukuBridge.hasPermission()) { "无法检测安全窗口：Shizuku 未授权或不可用" }
+    fun onDisplay(id: Int, targetPackage: String? = null): Boolean {
+        if (!ShizukuBridge.hasPermission()) {
+            if (BuildConfig.DEBUG && targetPackage == BuildConfig.APPLICATION_ID) return false
+            error("无法检测安全窗口：Shizuku 未授权或不可用")
+        }
         val output = ShizukuBridge.runShellCommand(listOf("sh", "-c",
             """dumpsys window windows | grep -E '^ +(mDisplayId=|fl=|isVisible=)'"""))
         check(output.startsWith("exit=0 "))
