@@ -18,7 +18,7 @@ object VirtualSearch {
         val actions = ScreenRoute.parse(route)
         if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return null
         if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission()) return null
-        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
+        val screen = VirtualDisplaySession.forTask(context, jobId)
         return try {
             val id = screen.start().getOrNull() ?: return null
             if (screen.launchPackage(pkg).isFailure) return null
@@ -92,7 +92,7 @@ object VirtualSearch {
 
     suspend fun search(context: Context, jobId: String, pkg: String, query: String, prices: Boolean): Outcome {
         if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return Outcome("请开启无障碍服务。", false)
-        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
+        val screen = VirtualDisplaySession.forTask(context, jobId)
         return try {
             val id = screen.start().getOrNull() ?: return Outcome("无法创建虚拟屏。", false)
             if (screen.launchPackage(pkg).isFailure)

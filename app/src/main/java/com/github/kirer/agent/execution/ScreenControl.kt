@@ -1,5 +1,7 @@
 package com.github.kirer.agent.execution
 
+import com.github.kirer.agent.runtime.TaskIdleTimeout
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -13,12 +15,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** One lock covers a whole observe/act cycle, never just the final click. */
-class ScreenControl {
+class ScreenControl internal constructor(private val idle: TaskIdleTimeout? = null) {
     private val gate = Mutex()
     // Non-null until end(), even while the current frame is paused for hand-back.
     private var cycle: CompletableDeferred<Unit>? = null
     private val input = Mutex()
-    private val gestures = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gestures = CoroutineScope(SupervisorJob() + Dispatchers.IO + (idle ?: EmptyCoroutineContext))
     val help = MutableStateFlow("")
     val manual = MutableStateFlow(false)
     var generation = 0
@@ -41,6 +43,7 @@ class ScreenControl {
 
     // A pending take can finish as soon as the cycle itself requests human input.
     private fun enterManual() {
+        if (!manual.value) idle?.beginHumanWait()
         manual.value = true
         cycle?.complete(Unit)
     }
@@ -69,6 +72,7 @@ class ScreenControl {
                 generation++
                 // A new request must wait for the paused frame to be discarded.
                 if (cycle != null) cycle = CompletableDeferred()
+                idle?.endHumanWait()
                 manual.value = false
             }
         }
@@ -81,7 +85,7 @@ class ScreenControl {
             // Reopening details must not queue another gesture behind an approval.
             if (!input.tryLock()) return@async false
             try {
-                manual.value && action()
+                (manual.value && action()).also { if (it) idle?.record() }
             } finally {
                 input.unlock()
             }
@@ -119,6 +123,7 @@ class ScreenControl {
     @Synchronized fun close() {
         closed = true
         gestures.cancel()
+        if (manual.value) idle?.endHumanWait()
         help.value = ""
         manual.value = false
         cycle?.complete(Unit)

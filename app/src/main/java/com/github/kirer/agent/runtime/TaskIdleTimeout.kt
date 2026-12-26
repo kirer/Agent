@@ -7,8 +7,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
+private const val IDLE_MS = 180_000L
+
 internal fun idleRemainingMs(lastActivity: Long, now: Long): Long =
-    (180_000L - (now - lastActivity)).coerceAtLeast(0L)
+    (IDLE_MS - (now - lastActivity)).coerceAtLeast(0L)
 
 // Parallel steps inherit one clock per execution. Polling the screen is not activity.
 internal class TaskIdleTimeout(private val clock: () -> Long) : AbstractCoroutineContextElement(Key) {
@@ -16,8 +18,21 @@ internal class TaskIdleTimeout(private val clock: () -> Long) : AbstractCoroutin
 
     private var lastActivity = clock()
 
+    // Manual control and approval waits can overlap across parallel steps.
+    private var humanWaits = 0
+
     @Synchronized
-    fun remaining() = idleRemainingMs(lastActivity, clock())
+    fun remaining() = if (humanWaits > 0) IDLE_MS else idleRemainingMs(lastActivity, clock())
+
+    @Synchronized
+    fun beginHumanWait() {
+        if (remaining() > 0) humanWaits++
+    }
+
+    @Synchronized
+    fun endHumanWait() {
+        if (humanWaits > 0 && --humanWaits == 0) lastActivity = clock()
+    }
 
     @Synchronized
     fun record() {

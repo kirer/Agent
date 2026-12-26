@@ -53,7 +53,7 @@ object BrowserSearch {
         val browser = if (web) browser(context) else pkg
         if (Build.VERSION.SDK_INT < 30 || browser == null || (web && !WebPage.accepts(target)))
             return Outcome("未找到可用的默认浏览器或网址不可用。", false)
-        val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
+        val screen = VirtualDisplaySession.forTask(context, jobId)
         try {
             val id = screen.start().getOrNull() ?: return Outcome("虚拟屏创建失败。", false)
             if (screen.launchWeb(target, browser).isFailure) return Outcome("无法确认浏览器仅在虚拟屏运行。请检查 Shizuku 和主屏已有的浏览器窗口。", false)

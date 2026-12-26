@@ -8,6 +8,8 @@ import com.github.kirer.agent.data.local.PendingApprovalEntity
 import com.github.kirer.agent.notification.DispatchOutcome
 import com.github.kirer.agent.notification.NotificationCandidate
 import com.github.kirer.agent.notification.NotificationDriver
+import com.github.kirer.agent.runtime.TaskIdleTimeout
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -314,10 +316,13 @@ internal class DisplayClicks {
     suspend fun await(token: String, expiresAt: Long, show: suspend () -> Unit): Boolean {
         val click = CompletableDeferred<Boolean>()
         check(waiting.putIfAbsent(token, click) == null)
+        val idle = currentCoroutineContext()[TaskIdleTimeout]
+        idle?.beginHumanWait()
         return try {
             show()
             withTimeoutOrNull(expiresAt - System.currentTimeMillis()) { click.await() } == true
         } finally {
+            idle?.endHumanWait()
             waiting.remove(token)
         }
     }

@@ -19,7 +19,9 @@ import android.os.Build
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.policy.PolicyEngine
+import com.github.kirer.agent.runtime.TaskIdleTimeout
 import com.github.kirer.agent.runtime.recordTaskActivity
+import kotlinx.coroutines.currentCoroutineContext
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -64,8 +66,14 @@ class VirtualDisplaySession(
     private val captureFrames: Boolean = true,
     private val accessibleDisplay: Boolean = false,
     val owner: String? = null,
+    val control: ScreenControl = ScreenControl(),
 ) {
     companion object {
+        internal suspend fun forTask(context: Context, jobId: String) = VirtualDisplaySession(
+            context, captureFrames = false, accessibleDisplay = true, owner = jobId,
+            control = ScreenControl(currentCoroutineContext()[TaskIdleTimeout]),
+        )
+
         val active = kotlinx.coroutines.flow.MutableStateFlow<VirtualDisplaySession?>(null)
     }
 
@@ -86,7 +94,6 @@ class VirtualDisplaySession(
         display?.surface = reader?.surface
     }
 
-    val control = ScreenControl()
     @Volatile private var target: String? = null
     private val settings get() = (context.applicationContext as com.github.kirer.agent.AgentApplication).container.settings
 
