@@ -88,7 +88,6 @@ import com.github.kirer.agent.model.OpenAiCompatibleModelGateway
 import com.github.kirer.agent.model.PiiRedactionPolicy
 import com.github.kirer.agent.model.TokenBudget
 import com.github.kirer.agent.probe.ProbeNotifications
-import com.github.kirer.agent.execution.ShizukuBridge
 import com.github.kirer.agent.ui.theme.AgentTheme
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
@@ -120,7 +119,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var mcpServers by remember { mutableStateOf(settings.mcpServers()) }
     var learn by remember { mutableStateOf(settings.autoRecall) }
     var daily by remember { mutableStateOf(settings.dailyTokens.toString()) }
-    var apps by remember { mutableStateOf(settings.allowedApps.joinToString(", ")) }
     var used by remember { mutableStateOf(0L) }
     val palette = MaterialTheme.colorScheme
     LaunchedEffect(Unit) {
@@ -140,16 +138,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
         page = next
     }
     BackHandler(page != null) { go(null) }
-    var screenState by remember { mutableStateOf("") }
-    androidx.lifecycle.compose.LifecycleResumeEffect(page) {
-        screenState = when {
-            !ShizukuBridge.ping() -> "未连接"
-            !ShizukuBridge.hasPermission() -> "未授权"
-            !com.github.kirer.agent.accessibility.AgentAccessibilityService.connected -> "需开启无障碍"
-            else -> "已就绪"
-        }
-        onPauseOrDispose { }
-    }
     Atmosphere {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize().systemBarsPadding().imePadding()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
@@ -165,7 +153,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     if (selected != null) DetailHeading(selected)
                     when (selected) {
                         null -> SettingsIndex(themeMode, model.model, model.apiKey.isNotBlank(), mcpServers.count { it.enabled },
-                            learn, screenState, used, ::go)
+                            learn, used, ::go)
                         Destination.THEME -> ThemeOptions(themeMode, settings::setThemeMode)
                         Destination.MODEL -> ModelPage(model) {
                             settings.saveModelConfig(it)
@@ -196,18 +184,6 @@ private fun SettingsScreen(onBack: () -> Unit) {
                                 daily = settings.dailyTokens.toString()
                                 Toast.makeText(context, "预算已保存", Toast.LENGTH_SHORT).show()
                             }) { Text("保存预算") }
-                        }
-                        Destination.DISPLAY -> Panel("Shizuku · $screenState") {
-                            Text("控制第三方应用需要开启无障碍服务，并启动和授权 Shizuku。", style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = {
-                                if (ShizukuBridge.ping()) ShizukuBridge.requestPermission(1001)
-                                else Toast.makeText(context, "请先启动 Shizuku", Toast.LENGTH_SHORT).show()
-                            }) { Text("请求 Shizuku 权限") }
-                            OutlinedTextField(apps, { apps = it }, label = { Text("额外应用包名，用逗号分隔") })
-                            TextButton(onClick = {
-                                settings.allowedApps = apps.split(',', '，').map { it.trim() }.filter { it.matches(Regex("[a-zA-Z0-9_.]+")) }.take(16).toSet()
-                                apps = settings.allowedApps.joinToString(", ")
-                            }) { Text("保存应用范围") }
                         }
                         Destination.PERMISSIONS -> PermissionSection(context)
                         Destination.TEST -> if (com.github.kirer.agent.BuildConfig.DEBUG) Panel("模拟通知") {
@@ -258,6 +234,9 @@ private fun PermissionSection(context: Context) {
         PermissionLink("无障碍服务", "读取界面并在虚拟屏中操作", accessibility) {
             openSettings(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
         }
+    }
+    ScreenPermissions(context, refresh)
+    androidx.compose.runtime.key(refresh) {
         PermissionLink("通知监听", "识别可处理的通知和回复入口", listener) {
             openSettings(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         }

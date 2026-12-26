@@ -27,12 +27,11 @@ import java.util.UUID
 internal enum class Destination(val title: String, val icon: Symbol, val hint: String) {
     THEME("主题", Symbol.Skill, "选择会话和设置的外观，修改后即时生效。"),
     MODEL("模型服务", Symbol.Tool, "配置主 Agent 和子 Agent 使用的网关。密钥在本机加密保存。"),
-    PERMISSIONS("系统权限", Symbol.Lock, "按需授权，点选项目可在系统中管理。"),
+    PERMISSIONS("权限管理", Symbol.Lock, "按需授权。虚拟屏画面和接管入口在运行中的任务详情里。"),
     SKILLS("Skills", Symbol.Tasks, "常用任务会沉淀成可复用的流程，已启用的技能可以停用。"),
     MCP("MCP 服务", Symbol.Tool, "连接可信工具。默认仅允许读取，写入需在会话中确认。"),
     MEMORY("记忆", Symbol.Memory, "偏好会用于回答，普通记忆只保存在本机供查询。"),
     USAGE("用量与预算", Symbol.Clock, "按模型返回的 Token 用量统计，每日零点重新计算。"),
-    DISPLAY("虚拟屏", Symbol.Screen, "从运行中的任务详情查看实时画面，放大后可接管操作。"),
     TEST("调试工具", Symbol.Doctor, "仅供本地测试使用。")
 }
 
@@ -51,7 +50,7 @@ private fun Badge(icon: Symbol) {
 
 @Composable
 internal fun SettingsIndex(theme: ThemeMode, model: String, configured: Boolean, servers: Int,
-    learn: Boolean, display: String, used: Long, open: (Destination) -> Unit) {
+    learn: Boolean, used: Long, open: (Destination) -> Unit) {
     val c = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -63,7 +62,7 @@ internal fun SettingsIndex(theme: ThemeMode, model: String, configured: Boolean,
     }
     val groups = listOf(
         "通用" to listOf(Destination.THEME, Destination.MODEL, Destination.PERMISSIONS),
-        "助理能力" to listOf(Destination.SKILLS, Destination.MCP, Destination.MEMORY, Destination.DISPLAY),
+        "助理能力" to listOf(Destination.SKILLS, Destination.MCP, Destination.MEMORY),
         "运行管理" to listOfNotNull(Destination.USAGE, Destination.TEST.takeIf { BuildConfig.DEBUG }))
     groups.forEach { (name, list) ->
         Text(name, Modifier.padding(start = 6.dp), color = c.secondary, fontSize = 13.sp)
@@ -80,7 +79,6 @@ internal fun SettingsIndex(theme: ThemeMode, model: String, configured: Boolean,
                             Destination.MODEL -> if (configured) "已配置" else "待配置"
                             Destination.MEMORY -> if (learn) "自动提取" else "仅手动"
                             Destination.MCP -> "$servers 个启用"
-                            Destination.DISPLAY -> display
                             Destination.USAGE -> "${"%,d".format(used)} Token"
                             else -> ""
                         }
@@ -163,7 +161,7 @@ internal fun Toggle(title: String, note: String, on: Boolean, change: (Boolean) 
 }
 
 @Composable
-internal fun PermissionLink(title: String, note: String, enabled: Boolean, open: () -> Unit) {
+internal fun PermissionLink(title: String, note: String, enabled: Boolean, action: String = if (enabled) "已开启" else "去开启", open: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Glass(Modifier.fillMaxWidth().clickable { open() }) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +170,7 @@ internal fun PermissionLink(title: String, note: String, enabled: Boolean, open:
                 Text(title, fontWeight = FontWeight.Medium)
                 Text(note, fontSize = 12.sp, lineHeight = 19.sp, color = c.secondary)
             }
-            Text(if (enabled) "已开启" else "去开启", color = if (enabled) c.positive else c.primary, fontSize = 13.sp)
+            Text(action, color = if (enabled) c.positive else c.primary, fontSize = 13.sp)
             Glyph(Symbol.Next, tint = c.secondary, size = 15)
         }
     }
