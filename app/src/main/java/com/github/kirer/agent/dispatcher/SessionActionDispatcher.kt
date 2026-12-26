@@ -10,6 +10,7 @@ import com.github.kirer.agent.diagnostics.RedactedBundleExporter
 import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.domain.TaskStatus
 import com.github.kirer.agent.memory.MemoryCrypto
+import com.github.kirer.agent.memory.memoryCardIds
 import com.github.kirer.agent.execution.AccessibilityDriver
 import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.execution.VirtualDisplayProbe
@@ -71,12 +72,14 @@ class SessionActionDispatcher(
         val text = raw.trim()
         if (text.isEmpty()) return
         val memoryInput = text.startsWith("记住") || text.startsWith("/memory ", true)
-        repository.appendUserMessage(if (memoryInput) "保存一条记忆" else text)
-        if (text.startsWith("回忆 ") && text.trim().length > 2) {
-            val keyword = text.drop(3).trim()
-            val matches = repository.getMemories().map { MemoryCrypto.decrypt(it.content) }
-                .filter { keyword in it }.take(5)
-            repository.appendControlCard("MEMORY", "相关记忆", matches.ifEmpty { listOf("没有找到相关内容。") })
+        val recall = text.startsWith("回忆 ")
+        repository.appendUserMessage(when {
+            recall -> "查询记忆"
+            memoryInput -> "保存一条记忆"
+            else -> text
+        })
+        if (recall) {
+            showMemories(text.drop(3).trim())
             return
         }
         if ((text.startsWith("记住偏好") || text.startsWith("记住习惯")) && text.length > 4) {
@@ -353,20 +356,22 @@ class SessionActionDispatcher(
         }
     }
 
+    private suspend fun showMemories(keyword: String? = null) {
+        val ids = memoryCardIds(repository.getMemories(), keyword)
+        val title = if (keyword == null) "记忆" else "相关记忆"
+        if (ids.isEmpty()) {
+            val message = if (keyword == null) "暂无记忆。用法：/memory add <内容> | /memory forget <记忆ID>"
+                else "没有找到相关内容。"
+            repository.appendControlCard("MEMORY_NOTICE", title, listOf(message))
+        } else {
+            repository.appendControlCard("MEMORY_REFS", title, ids)
+        }
+    }
+
     private suspend fun handleMemoryCommand(raw: String) {
         val args = raw.trim().removePrefix("/memory").trim()
         when {
-            args.isEmpty() -> {
-                val memories = repository.getMemories()
-                val lines = if (memories.isEmpty()) {
-                    listOf("暂无记忆。用法：/memory add <内容> | /memory forget <记忆ID>")
-                } else {
-                    memories.map { memory ->
-                        "${memory.memoryId.take(8)} · ${memory.layer} · ${memory.domain} · ${MemoryCrypto.decrypt(memory.content)}"
-                    }
-                }
-                repository.appendControlCard("MEMORY", "记忆", lines)
-            }
+            args.isEmpty() -> showMemories()
 
             args.startsWith("add ", ignoreCase = true) || args.startsWith("prefer ") -> {
                 val preference = args.startsWith("prefer ")
@@ -395,7 +400,7 @@ class SessionActionDispatcher(
                             updatedAt = now,
                         ),
                     )
-                    repository.appendControlCard("MEMORY", "记忆", listOf("已加密保存，可用「回忆 关键词」查找。偏好会用于模型回答，普通记忆仅在本机查询。"))
+                    repository.appendControlCard("MEMORY_NOTICE", "记忆", listOf("已加密保存，可用「回忆 关键词」查找。偏好会用于模型回答，普通记忆仅在本机查询。"))
                 }
             }
 

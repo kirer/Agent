@@ -35,6 +35,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.github.kirer.agent.diagnostics.DoctorChecker
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.kirer.agent.data.SessionPayloads
+import com.github.kirer.agent.data.local.AgentDatabase
+import com.github.kirer.agent.memory.resolveMemoryCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import com.github.kirer.agent.data.local.SessionItemEntity
 import com.github.kirer.agent.data.local.SessionItemType
 import com.github.kirer.agent.domain.TaskStatus
@@ -351,18 +356,26 @@ private fun ControlCard(
     val context = LocalContext.current
     val payload = SessionPayloads.parseControlCard(item.payloadJson) ?: return
     val palette = MaterialTheme.colorScheme
-    var lines by remember(item.payloadJson) { mutableStateOf(payload.lines) }
-    if (payload.kind == "DOCTOR") {
+    val lines = if (payload.kind == "MEMORY_REFS") {
+        val resolved = remember(item.payloadJson) {
+            AgentDatabase.getInstance(context).memoryDao().observeMemories()
+                .map { resolveMemoryCard(payload.lines, it) }
+                .flowOn(Dispatchers.IO)
+        }
+        resolved.collectAsState(initial = emptyList()).value
+    } else if (payload.kind == "DOCTOR") {
+        var doctorLines by remember(item.payloadJson) { mutableStateOf(payload.lines) }
         LifecycleResumeEffect(item.itemId) {
-            lines = DoctorChecker.check(context).lines
+            doctorLines = DoctorChecker.check(context).lines
             onPauseOrDispose { }
         }
-    }
+        doctorLines
+    } else payload.lines
     Glass(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val icon = when (payload.kind) {
-                    "MEMORY" -> Symbol.Memory
+                    "MEMORY_REFS", "MEMORY_NOTICE" -> Symbol.Memory
                     "AUTO_SKILL", "SKILL_CARD", "SKILLS" -> Symbol.Skill
                     "DOCTOR" -> Symbol.Doctor
                     "PLAN", "APPROVAL_CARD", "RECONCILE_CARD", "MCP_RECONCILE" -> Symbol.Lock

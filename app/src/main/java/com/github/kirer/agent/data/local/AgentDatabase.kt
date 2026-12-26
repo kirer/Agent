@@ -1,6 +1,7 @@
 package com.github.kirer.agent.data.local
 
 import android.content.Context
+import com.github.kirer.agent.data.SessionPayloads
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -146,13 +147,30 @@ abstract class AgentDatabase : RoomDatabase() {
             }
         }
 
+        // Strip legacy snapshots before the first session observer can read them.
+        private val redactLegacyMemory = object : RoomDatabase.Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """UPDATE session_items SET card_payload_json = ?
+                       WHERE type = 'INLINE_CONTROL_CARD'
+                       AND instr(card_payload_json, '"kind":"MEMORY"') > 0""",
+                    arrayOf(SessionPayloads.controlCard("MEMORY_NOTICE", "记忆", listOf("旧版记忆卡片已清理，请重新查看 /memory。"))),
+                )
+                db.execSQL(
+                    """UPDATE session_items SET card_payload_json = ?
+                       WHERE type = 'USER_MESSAGE' AND instr(card_payload_json, '{"text":"回忆 ') = 1""",
+                    arrayOf(SessionPayloads.message("查询记忆")),
+                )
+            }
+        }
+
         fun getInstance(context: Context): AgentDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AgentDatabase::class.java,
                     DATABASE_NAME,
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).addCallback(redactLegacyMemory).build().also { instance = it }
             }
         }
     }
