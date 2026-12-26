@@ -303,7 +303,10 @@ class OrchestratorAgent(
                 }
                 if (receipt != null) repository.resolveWrite("mcp-$jobId", true, "已写入 ${cap.name} · 回执 $receipt")
             } finally {
-                withContext(NonCancellable) { repository.showUnknownWrite("mcp-$jobId") }
+                withContext(NonCancellable) {
+                    repository.endWrite("mcp-$jobId")
+                    repository.showUnknownWrite("mcp-$jobId")
+                }
             }
             return AssistantResult("未取得写入回执，请核对。", false)
         }

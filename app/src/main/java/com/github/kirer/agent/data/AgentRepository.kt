@@ -243,7 +243,7 @@ class AgentRepository(private val database: AgentDatabase) {
                 actionType = "MCP_WRITE", dispatchState = DispatchState.DISPATCHED_UNKNOWN,
                 packageName = target, notificationKey = null, actionIndex = null, canonicalFieldsJson = "{}",
                 approvalId = approved, precheckFingerprint = fingerprint, reconcileStatus = ReconcileStatus.PENDING,
-                resultDetail = null, createdAt = now, updatedAt = now))
+                resultDetail = IN_FLIGHT_WRITE, createdAt = now, updatedAt = now))
             true
         }
 
@@ -267,9 +267,21 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun showUnknownWrite(id: String) = database.withTransaction {
         val action = approvalDao.getAction(id) ?: return@withTransaction
-        if (action.dispatchState == DispatchState.DISPATCHED_UNKNOWN)
+        if (action.dispatchState == DispatchState.DISPATCHED_UNKNOWN && action.resultDetail != IN_FLIGHT_WRITE)
             appendControlCard("MCP_RECONCILE", "核对写入结果", listOf(action.packageName.orEmpty(),
                 "请在目标服务核对，不会自动重试。"), reconcileId = id)
+    }
+
+    /** Clears the in-flight marker once the write call has returned or failed. */
+    suspend fun endWrite(id: String) = database.withTransaction {
+        val action = approvalDao.getAction(id) ?: return@withTransaction
+        if (action.resultDetail == IN_FLIGHT_WRITE)
+            approvalDao.upsertAction(action.copy(resultDetail = null, updatedAt = System.currentTimeMillis()))
+    }
+
+    companion object {
+        const val IN_FLIGHT_WRITE = "in-flight"
+        const val IN_FLIGHT_STALE_MS = 2 * 60 * 1000L
     }
 
     suspend fun requestPlan(jobId: String, payload: String, token: String, lines: List<String>) =
@@ -358,6 +370,10 @@ class AgentRepository(private val database: AgentDatabase) {
     suspend fun restoreUnconfirmed() {
         approvalDao.unknown().forEach {
             if (it.actionType == "MCP_WRITE") {
+                // An in-flight marker means the write call is still running in this process.
+                // If it is old (process was killed mid-write), treat it as unknown and show the card.
+                if (it.resultDetail == IN_FLIGHT_WRITE &&
+                    System.currentTimeMillis() - it.updatedAt < IN_FLIGHT_STALE_MS) return@forEach
                 showUnknownWrite(it.actionId)
                 return@forEach
             }
