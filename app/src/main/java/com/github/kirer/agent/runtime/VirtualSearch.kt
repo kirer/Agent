@@ -9,21 +9,17 @@ import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.execution.SecureWindow
 import kotlinx.coroutines.*
 import com.github.kirer.agent.orchestrator.Outcome
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 object VirtualSearch {
-    private val lease = Mutex()
-    suspend fun browser(context: Context, jobId: String, query: String, web: Boolean) = lease.withLock {
+    suspend fun browser(context: Context, jobId: String, query: String, web: Boolean) =
         BrowserSearch.search(context, jobId, query, web)
-    }
 
-    suspend fun navigate(context: Context, jobId: String, pkg: String, route: String): String? = lease.withLock {
+    suspend fun navigate(context: Context, jobId: String, pkg: String, route: String): String? {
         val actions = ScreenRoute.parse(route)
         if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return null
         if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission()) return null
         val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
-        try {
+        return try {
             val id = screen.start().getOrNull() ?: return null
             if (screen.launchPackage(pkg).isFailure) return null
             recordTaskActivity()
@@ -95,10 +91,10 @@ object VirtualSearch {
         }
     }
 
-    suspend fun search(context: Context, jobId: String, pkg: String, query: String, prices: Boolean): Outcome = lease.withLock {
+    suspend fun search(context: Context, jobId: String, pkg: String, query: String, prices: Boolean): Outcome {
         if (Build.VERSION.SDK_INT < 30 || !AgentAccessibilityService.connected) return Outcome("请开启无障碍服务。", false)
         val screen = VirtualDisplaySession(context, captureFrames = false, accessibleDisplay = true, owner = jobId)
-        try {
+        return try {
             val id = screen.start().getOrNull() ?: return Outcome("无法创建虚拟屏。", false)
             if (screen.launchPackage(pkg).isFailure)
                 return Outcome("未能在独立虚拟屏启动应用。请检查主屏是否已有该应用窗口。", false)

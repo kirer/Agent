@@ -31,7 +31,7 @@ class AppContainer(context: Context) {
     val runtimeManager: RuntimeManager = RuntimeManager(
         repository,
         resourceLockManager,
-        assistant = OrchestratorAgent(context.applicationContext, repository, settings, modelGateway),
+        assistant = OrchestratorAgent(context.applicationContext, repository, settings, modelGateway, resourceLockManager),
         foregroundChange = { active ->
             if (active) AgentForegroundService.start(context.applicationContext)
             else AgentForegroundService.stop()

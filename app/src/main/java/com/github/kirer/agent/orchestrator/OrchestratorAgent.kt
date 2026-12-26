@@ -14,6 +14,7 @@ import com.github.kirer.agent.memory.MemoryCrypto
 import com.github.kirer.agent.memory.Recall
 import com.github.kirer.agent.model.*
 import com.github.kirer.agent.runtime.*
+import com.github.kirer.agent.scheduler.ResourceLockManager
 import com.github.kirer.agent.skill.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +60,7 @@ class OrchestratorAgent(
     private val repository: AgentRepository,
     private val settings: AppSettings,
     private val gateway: ModelGateway,
+    private val locks: ResourceLockManager,
 ) {
     private val skills = SkillStore(repository)
     private val graph = GraphRunner()
@@ -307,11 +309,11 @@ class OrchestratorAgent(
                             ReminderWorker.schedule(context, id, at)
                             Outcome("已安排会话提醒 · ${java.util.Date(at)}", true)
                         }
-                    } else lookup(jobId, step, tools, direct?.prices == true)
+                    } else lookup(jobId, id, step, tools, direct?.prices == true)
                 } ?: Outcome("子任务超时", false)
             } catch (e: CancellationException) { throw e } catch (_: BudgetReached) { Outcome("今日模型预算已用完", false) } catch (e: Exception) { Outcome("子任务执行失败（${e.javaClass.simpleName}）", false) }
             currentCoroutineContext().ensureActive()
-            repository.transition(id, setOf(TaskStatus.RUNNING), if (result.ok) TaskStatus.SUCCEEDED else TaskStatus.FAILED, result.text)
+            repository.transition(id, setOf(TaskStatus.RUNNING, TaskStatus.WAITING_RESOURCE), if (result.ok) TaskStatus.SUCCEEDED else TaskStatus.FAILED, result.text)
             recordTaskActivity()
             result
         }
@@ -333,7 +335,7 @@ class OrchestratorAgent(
         return AssistantResult(summary, count == outcomes.size, plan, tools)
     }
 
-    private suspend fun lookup(jobId: String, step: Step, tools: List<Capability>, prices: Boolean): Outcome {
+    private suspend fun lookup(jobId: String, childId: String, step: Step, tools: List<Capability>, prices: Boolean): Outcome {
         val tool = tools.firstOrNull { it.id == step.tool }
         if (tool != null && settings.mcpServers().any { it.enabled && it.url == tool.endpoint }) {
             val client = McpClient(tool.endpoint)
@@ -358,14 +360,22 @@ class OrchestratorAgent(
                 return Outcome("请启用 Agent 无障碍服务。", false)
             if (pkg != context.packageName && !com.github.kirer.agent.execution.ShizukuBridge.hasPermission())
                 return Outcome("跨应用虚拟屏需要启动 Shizuku 并授权 Agent。", false)
-            if (step.app == BrowserSearch.name || step.app == WebPage.name) return VirtualSearch.browser(context, jobId, step.input, step.app == WebPage.name)
-            if (step.kind == "LOOKUP") {
-                val name = AppQuery.sources.entries.firstOrNull { it.value == step.app }?.key ?: step.app
-                val found = VirtualSearch.search(context, jobId, pkg, step.input, prices)
-                return if (found.ok) Outcome("$name · 搜索结果\n" + PiiRedactor.redact(found.text).text, true) else found
+            return locks.withResource(childId, ResourceLockManager.GUI_FOREGROUND, { from, to ->
+                val summary = if (to == TaskStatus.WAITING_RESOURCE) "等待界面操作" else "子任务执行中"
+                repository.transition(childId, setOf(from), to, summary)
+            }) {
+                if (step.app == BrowserSearch.name || step.app == WebPage.name) {
+                    VirtualSearch.browser(context, jobId, step.input, step.app == WebPage.name)
+                } else if (step.kind == "LOOKUP") {
+                    val name = AppQuery.sources.entries.firstOrNull { it.value == step.app }?.key ?: step.app
+                    val found = VirtualSearch.search(context, jobId, pkg, step.input, prices)
+                    if (found.ok) Outcome("$name · 搜索结果\n" + PiiRedactor.redact(found.text).text, true) else found
+                } else {
+                    val result = VirtualSearch.navigate(context, jobId, pkg, step.input)
+                    if (result != null) Outcome("${step.app} · 页面摘录\n" + PiiRedactor.redact(result).text, true)
+                    else Outcome("没有可验证的结果，请检查 MCP、目标应用、Shizuku 及无障碍授权。", false)
+                }
             }
-            val result = VirtualSearch.navigate(context, jobId, pkg, step.input)
-            if (result != null) return Outcome("${step.app} · 页面摘录\n" + PiiRedactor.redact(result).text, true)
         }
         return Outcome("没有可验证的结果，请检查 MCP、目标应用、Shizuku 及无障碍授权。", false)
     }
