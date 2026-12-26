@@ -5,7 +5,7 @@
 T01–T04、T06 由 Codex 完成并经中枢验收：89 项单测全过。详见[验收记录](phases/M25-app-search/ACCEPTANCE-dsh-go-borrow.md)与[分析](research/dsh-go-analysis.md)。
 T07 按系统版本兼容（用户决定「都兼容」）：sdk>=35 且有 ADD_TRUSTED_DISPLAY 权限走严格 flags，其余走兼容组合（无焦点隔离）。小米 10 API31 与 HyperOS4 Android17 模拟器实测都能创建虚拟屏。
 
-T09–T16：三档应用名单（不碰/每步确认/照常）、每步确认走审批卡、空闲 3 分钟自动结束、TakeoverDecider 接管接线、job_traces 操作记录、资源锁调度器接线、真机冒烟、过时文案修正。全部已提交。
+T09–T24：三档应用名单、每步确认走审批卡、空闲 3 分钟自动结束、TakeoverDecider 接管接线、job_traces 操作记录、资源锁调度器接线、真机冒烟、过时文案、对话字号设置 8–32、熄屏即停，以及一轮 codex-review 找出的 6 个问题（审批绑定具体动作、接管死锁、撤销后任务卡 RUNNING、手势审批生命周期、空闲与人工操作冲突、熄屏后滚动竞态）全部修复。127 项单测。全部已提交。
 
 M24 应用列表菜单已安装。见[交接](phases/M24-access-menu/HANDOFF.md)。
 
