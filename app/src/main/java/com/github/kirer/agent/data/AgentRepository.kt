@@ -361,8 +361,12 @@ class AgentRepository(private val database: AgentDatabase) {
 
     suspend fun reconcileOnce(original: ActionExecutionEntity, updated: ActionExecutionEntity) =
         database.withTransaction {
-            if (original.dispatchState !in setOf(DispatchState.DISPATCHED_UNKNOWN, DispatchState.ABORTED) ||
-                approvalDao.getAction(original.actionId) != original) return@withTransaction false
+            if (approvalDao.getAction(original.actionId) != original) return@withTransaction false
+            // ABORTED means the action was definitely not dispatched; only "not sent" can be confirmed.
+            if (original.dispatchState == DispatchState.ABORTED && updated.dispatchState == DispatchState.CONFIRMED)
+                return@withTransaction false
+            if (original.dispatchState !in setOf(DispatchState.DISPATCHED_UNKNOWN, DispatchState.ABORTED))
+                return@withTransaction false
             approvalDao.upsertAction(updated)
             true
         }
