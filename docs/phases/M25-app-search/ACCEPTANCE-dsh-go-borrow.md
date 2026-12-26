@@ -156,3 +156,13 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 文件：`runtime/ScreenOff.kt`（新）、`runtime/RuntimeManager.kt`、`AgentApplication.kt`、`ScreenOffTest.kt`（新）
 - 内容：新增 ACTION_SCREEN_OFF 广播监听 + isInteractive 初查；熄屏取消运行中任务，任务卡显示「屏幕已关闭，任务已自动结束。」
 - 验收：113 项单测（+4）0 失败。未真机验。
+
+## T19–T21 codex-review 的 P1 修复（2026-12-27）
+
+一次 codex-review（base 816a99f..e533e59）找出 3 个 P1 + 3 个 P2：
+
+- **T19**（c44eae4）：每步审批原本只写固定「cycle」文案。新增 `execution/DisplayStep.kt` 绑定具体动作/窗口/控件/参数摘要，批准后刷新复核目标。115 项单测。
+- **T20**：主动接管与自动接管并发死锁（gate 被占 + awaitTakeover 等交还，UI busy 禁用交还按钮）。ScreenControl 改用 CompletableDeferred cycle + generation 统一 enterManual()。117 项单测。
+- **T21**：改应用规则 → revoke → 虚拟屏关闭 → CancellationException 向上 → RuntimeManager 重抛但没转终态，任务卡 RUNNING。新增 runScreenTask 事务性 CANCELLED 清理。120 项单测。
+
+还剩 P2 3 个（人工手势审批因返回会话失效、空闲超时与手动操作冲突、熄屏取消不能保证阻止后续滚动）。
