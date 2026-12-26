@@ -1,5 +1,6 @@
 package com.github.kirer.agent.execution
 
+import com.github.kirer.agent.runtime.ScreenRoute
 import com.github.kirer.agent.runtime.TaskIdleTimeout
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
@@ -57,7 +58,7 @@ class ScreenControl internal constructor(
         texts: List<String>, secureWindow: Boolean = false, sensitiveForm: Boolean = false,
     ): Boolean {
         val reason = TakeoverDecider.decide(texts, secureWindow)
-        if (reason == null && !sensitiveForm) return false
+        if (reason == null && !sensitiveForm && ScreenRoute.safe(texts)) return false
         synchronized(this) {
             if (closed) throw kotlinx.coroutines.CancellationException("Display closed")
             help.value = when (reason) {

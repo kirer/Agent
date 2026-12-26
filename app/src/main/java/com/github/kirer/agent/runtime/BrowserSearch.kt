@@ -90,11 +90,12 @@ object BrowserSearch {
                     fun visit(node: AccessibilityNodeInfo, level: Int, inside: Boolean) {
                         if (level > 42 || remaining-- <= 0) return
                         if (node.isPassword && node.isVisibleToUser) sensitive = true
-                        if (node.isPassword || node.isEditable) return
+                        if (node.isPassword || (node.isEditable && !node.isVisibleToUser)) return
                         val page = inside || node.className?.toString()?.endsWith("WebView") == true
                         if (node.isVisibleToUser) {
                             node.text?.let { visible.add(it.toString()) }
                             node.contentDescription?.let { visible.add(it.toString()) }
+                            if (node.isEditable) return
                             val text = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
                             if (text.contains("安全验证") || text.contains("隐私政策") ||
                                 text.contains("Access Denied", true)) allowStatic = false
@@ -108,9 +109,7 @@ object BrowserSearch {
                         }
                     }
                     visit(root, 0, false)
-                    if (screen.control.awaitTakeover(visible)) continue
-                    if (sensitive || labels.any { it.contains("安全验证") })
-                        return Outcome("网页含敏感表单或安全验证，已停止提取。", false)
+                    if (screen.control.awaitTakeover(visible, sensitiveForm = sensitive)) continue
                     val current = WebPage.clean(labels)
                     if (current.isEmpty()) continue
                     if (collected.addAll(current)) stable = 0 else stable++

@@ -51,7 +51,7 @@ class TakeoverPolicyTest {
 
     @Test fun sensitiveFramesWaitForHandBackAndMustBeDiscarded() = runBlocking {
         val control = ScreenControl()
-        for (labels in listOf(listOf("Login"), listOf("请输入验证码"), listOf("确认支付"), emptyList())) {
+        for (labels in listOf(listOf("Login"), listOf("确认订单"), listOf("请输入验证码"), listOf("确认支付"), emptyList())) {
             control.begin()
             try {
                 val discard = async(start = CoroutineStart.UNDISPATCHED) {
@@ -65,7 +65,7 @@ class TakeoverPolicyTest {
                 assertFalse(control.manual.value)
             } finally { control.end() }
         }
-        assertEquals(4, control.generation)
+        assertEquals(5, control.generation)
         assertFalse(control.awaitTakeover(listOf("普通消息")))
     }
 

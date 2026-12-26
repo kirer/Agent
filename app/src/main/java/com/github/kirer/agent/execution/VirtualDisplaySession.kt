@@ -20,7 +20,6 @@ import android.os.Build
 import com.github.kirer.agent.data.settings.AppRules
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.policy.PolicyEngine
-import com.github.kirer.agent.runtime.ScreenRoute
 import com.github.kirer.agent.runtime.TaskIdleTimeout
 import com.github.kirer.agent.runtime.recordTaskActivity
 import kotlinx.coroutines.currentCoroutineContext
@@ -200,7 +199,7 @@ class VirtualDisplaySession(
             }
         }
         visit(root, 0)
-        if (control.awaitTakeover(texts, sensitiveForm = password || !ScreenRoute.safe(texts))) return true
+        if (control.awaitTakeover(texts, sensitiveForm = password)) return true
         if (incomplete) throw StepInvalid()
         return false
     }
