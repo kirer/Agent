@@ -1,5 +1,9 @@
 # 当前状态
 
+M21 规划、虚拟屏隔离与模型目录 4582341 已安装。见[验收](phases/M21-reliability/ACCEPTANCE.md)和[交接](phases/M21-reliability/HANDOFF.md)。
+
+## M20 历史状态
+
 M20 分层导航 b286d3f 已安装到小米 10。见[验收](phases/M20-navigation/ACCEPTANCE.md)与[交接](phases/M20-navigation/HANDOFF.md)。
 
 ## M19 历史状态

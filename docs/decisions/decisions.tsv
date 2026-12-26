@@ -73,3 +73,4 @@ ts	phase	decision	why	evidence	result
 2026-12-22T15:05:00Z	M18	显式人工接管与公开网页 AUI	用户会话内接管需求及安全边界	docs/decisions/ADR-0020-handoff.md; docs/phases/M18-handoff/ACCEPTANCE.md	partial
 2026-12-26T06:07:17Z	M19	单会话交互、清单和受控查询复用	降低操作成本和重复规划开销	docs/phases/M19-assistant/ACCEPTANCE.md	partial
 2026-12-26T06:27:50Z	M20	允许任务详情和设置子页	保持单会话并按需查看执行过程	docs/phases/M20-navigation/ACCEPTANCE.md	partial
+2026-12-26T06:51:41Z	M21	受限计划归一化、显示屏核验与模型目录	降低误路由与主屏复用风险	docs/phases/M21-reliability/ACCEPTANCE.md	verified-scoped

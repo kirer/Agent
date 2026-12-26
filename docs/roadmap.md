@@ -192,3 +192,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M20 单会话、任务详情及设置子页
 
 见[需求](phases/M20-navigation/REQUIREMENTS.md)与[设计](phases/M20-navigation/DESIGN.md)。
+
+## M21 规划与虚拟屏稳定性、模型目录
+
+见[需求](phases/M21-reliability/REQUIREMENTS.md)和[设计](phases/M21-reliability/DESIGN.md)。

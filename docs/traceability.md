@@ -75,3 +75,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M20 导航
 
 移除加号、任务树、小窗接管与设置管理见[实现](phases/M20-navigation/IMPLEMENTATION.md)及[验收](phases/M20-navigation/ACCEPTANCE.md)。
+
+## M21 可靠性
+
+计划解析、跨屏检查及模型服务见[实现](phases/M21-reliability/IMPLEMENTATION.md)和[验收](phases/M21-reliability/ACCEPTANCE.md)。
