@@ -121,6 +121,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var smsStatus by remember { mutableStateOf("") }
     var mcpServers by remember { mutableStateOf(settings.mcpServers()) }
     var learn by remember { mutableStateOf(settings.autoRecall) }
+    var recall by remember { mutableStateOf(settings.autoRecallUse) }
     var daily by remember { mutableStateOf(settings.dailyTokens.toString()) }
     var used by remember { mutableStateOf(0L) }
     val palette = MaterialTheme.colorScheme
@@ -187,9 +188,13 @@ private fun SettingsScreen(onBack: () -> Unit) {
                         }
                         Destination.MEMORY -> {
                             Panel("自动记忆") {
-                                Toggle("提取偏好", "从对话中识别偏好，回答时参考相关内容", learn) {
+                                Toggle("提取偏好", "从对话中识别偏好并加密保存，不再提取时可手动删除", learn) {
                                     learn = it
                                     settings.autoRecall = it
+                                }
+                                Toggle("回答时参考偏好", "让助理在回答中参考已保存的自动偏好", recall) {
+                                    recall = it
+                                    settings.autoRecallUse = it
                                 }
                             }
                             MemoryPage(container)

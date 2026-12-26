@@ -146,6 +146,7 @@ class SessionActionDispatcher(
             }
             return
         }
+        // Extraction stays on while the recall switch is off; the recall switch only stops using them in replies.
         if ((context.applicationContext as com.github.kirer.agent.AgentApplication).container.settings.autoRecall) {
             com.github.kirer.agent.memory.PreferenceLearner.observe(repository, text)
         }

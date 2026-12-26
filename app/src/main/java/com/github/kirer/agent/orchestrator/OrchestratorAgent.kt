@@ -177,7 +177,7 @@ class OrchestratorAgent(
         val direct = AppQuery.parse(goal)
         val tools = if (links.isNotEmpty() || direct != null) emptyList() else discover()
         val now = System.currentTimeMillis()
-        val autoRecall = settings.autoRecall
+        val autoRecall = settings.autoRecall && settings.autoRecallUse
         val prefs = repository.getMemories().mapNotNull { Recall.preference(it, autoRecall, now) }
         val preferences = Recall.relevant(goal, prefs).joinToString("\n")
         val contextData = listOf(Conversation.describe(priorTurns), preferences).filter { it.isNotBlank() }.joinToString("\n")

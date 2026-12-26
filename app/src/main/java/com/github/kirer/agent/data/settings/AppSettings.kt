@@ -89,9 +89,15 @@ class AppSettings(context: Context) {
     private val _themeMode = MutableStateFlow(readThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode
 
+    /** Master switch for automatic preference memory: gates both extraction and recall. */
     var autoRecall: Boolean
         get() = prefs.getBoolean("auto_recall", false)
         set(value) { prefs.edit().putBoolean("auto_recall", value).apply() }
+
+    /** Separate switch for using automatic preferences in replies; off by default, independent of extraction. */
+    var autoRecallUse: Boolean
+        get() = prefs.getBoolean("auto_recall_use", true)
+        set(value) { prefs.edit().putBoolean("auto_recall_use", value).apply() }
 
     var allowedApps: Set<String>
         get() = prefs.getStringSet("allowed_apps", emptySet()).orEmpty().toSet()
