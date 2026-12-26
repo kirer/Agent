@@ -17,14 +17,17 @@ class NotificationDriver(private val context: Context, private val settings: App
             (SafetyGuard.DEFAULT_PROTECTED - rules.allowProtected)
     }
 
-    fun listCandidates(): List<NotificationSummary> =
-        AgentNotificationListenerService.snapshot(allowedPackages()).map { item ->
-            NotificationSummary(item.packageName, item.notification.actions.any { !it.remoteInputs.isNullOrEmpty() })
-        }
+    private val selection = NotificationSelection(android.os.SystemClock::elapsedRealtime)
 
-    fun candidateAt(index: Int): NotificationCandidate? = runCatching {
-        AgentNotificationListenerService.snapshot(allowedPackages()).getOrNull(index)?.toCandidate()
-    }.getOrNull()
+    fun listCandidates(): List<NotificationSummary> =
+        selection.publish(AgentNotificationListenerService.snapshot(allowedPackages()).mapNotNull { item ->
+            runCatching { item.toCandidate(includeBodyHash = false) }.getOrNull()
+        })
+
+    fun candidateById(id: String): NotificationCandidate? = selection.resolve(id) { key ->
+        val item = AgentNotificationListenerService.snapshot(allowedPackages(), key).singleOrNull()
+        runCatching { item?.toCandidate() }.getOrNull()
+    }
 
     fun dispatchReply(action: ActionExecutionEntity, replyText: String): DispatchOutcome {
         val key = action.notificationKey ?: return DispatchOutcome.Aborted("缺少通知 key")

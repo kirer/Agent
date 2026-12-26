@@ -8,7 +8,7 @@ data class NotificationActionCandidate(
     val intentId: String? = null,
 )
 
-data class NotificationSummary(val packageName: String, val replyable: Boolean)
+data class NotificationSummary(val id: String, val packageName: String, val replyable: Boolean)
 
 data class NotificationCandidate(
     val key: String,

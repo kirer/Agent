@@ -54,7 +54,7 @@ class SessionActionDispatcher(
     private val accessibilityDriver: AccessibilityDriver,
     private val skillStore: SkillStore,
 ) {
-    private val replyPattern = Regex("^/reply\\s+(\\d+)\\s+(.+)$", RegexOption.IGNORE_CASE)
+    private val replyPattern = Regex("^/reply\\s+(n[0-9a-f]{12})\\s+(.+)$", RegexOption.IGNORE_CASE)
 
     suspend fun dispatch(action: SessionAction) {
         when (action) {
@@ -197,10 +197,10 @@ class SessionActionDispatcher(
         val lines = if (candidates.isEmpty()) {
             listOf("没有可用的活动通知。请检查应用授权和通知监听权限。")
         } else {
-            candidates.mapIndexed { index, candidate ->
+            candidates.map { candidate ->
                 val remoteInput = if (candidate.replyable) "支持回复" else "仅手动回复"
-                "$index. ${candidate.packageName} · $remoteInput"
-            }
+                "${candidate.id} · ${candidate.packageName} · $remoteInput"
+            } + "2 分钟内发送 /reply <候选ID> <回复文本>，刷新列表后旧 ID 失效。"
         }
         repository.appendControlCard("NOTIFICATIONS", "通知候选", lines)
     }
@@ -208,18 +208,18 @@ class SessionActionDispatcher(
     private suspend fun handleReplyCommand(raw: String) {
         val match = replyPattern.matchEntire(raw.trim())
         if (match == null) {
-            repository.appendAssistantMessage("用法：/reply <候选索引> <回复文本>")
+            repository.appendAssistantMessage("用法：/reply <候选ID> <回复文本>。请发送 /notifications 重新选择。")
             return
         }
-        val index = match.groupValues[1].toIntOrNull()
+        val id = match.groupValues[1].lowercase()
         val replyText = match.groupValues[2].trim()
-        if (index == null || replyText.isEmpty()) {
-            repository.appendAssistantMessage("用法：/reply <候选索引> <回复文本>")
+        if (replyText.isEmpty()) {
+            repository.appendAssistantMessage("用法：/reply <候选ID> <回复文本>。请发送 /notifications 重新选择。")
             return
         }
-        val candidate = notificationDriver.candidateAt(index)
+        val candidate = notificationDriver.candidateById(id)
         if (candidate == null) {
-            repository.appendAssistantMessage("候选索引无效：$index。请先发送 /notifications。")
+            repository.appendAssistantMessage("候选 ID 已失效或目标已变化，请发送 /notifications 重新选择。")
             return
         }
         when (val outcome = approvalManager.requestNotificationReply(candidate, replyText)) {

@@ -56,7 +56,7 @@ private val intentIds = object : LruCache<PendingIntent, String>(128) {
     override fun create(key: PendingIntent): String = UUID.randomUUID().toString()
 }
 
-internal fun StatusBarNotification.toCandidate(): NotificationCandidate {
+internal fun StatusBarNotification.toCandidate(includeBodyHash: Boolean = true): NotificationCandidate {
     val source = notification
     val actions = source.actions?.mapIndexed { index, action ->
         val inputs = action.remoteInputs
@@ -81,7 +81,7 @@ internal fun StatusBarNotification.toCandidate(): NotificationCandidate {
         key = key,
         packageName = packageName,
         title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-        bodyHash = extras?.let {
+        bodyHash = if (!includeBodyHash) null else extras?.let {
             ApprovalCanonicalizer.sha256(it.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty())
         },
         actions = actions,
