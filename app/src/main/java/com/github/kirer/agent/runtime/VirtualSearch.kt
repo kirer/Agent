@@ -6,6 +6,7 @@ import android.view.accessibility.AccessibilityNodeInfo as Node
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.execution.SecureWindow
+import com.github.kirer.agent.execution.ReobserveAfterTakeover
 import com.github.kirer.agent.execution.StepInvalid
 import kotlinx.coroutines.*
 import com.github.kirer.agent.orchestrator.Outcome
@@ -27,8 +28,9 @@ object VirtualSearch {
             for (action in actions) {
                 val arg = action.substringAfter(':', "")
                 var done = false
-                for (attempt in 0..9) {
-                    delay(if (attempt == 0) 600 else 300)
+                var attempt = 0
+                while (attempt < 10) {
+                    delay(if (attempt++ == 0) 600 else 300)
                     screen.control.begin()
                     try {
                         if (!screen.permitRead()) error("App permission revoked")
@@ -76,6 +78,9 @@ object VirtualSearch {
                                 done = true
                             }
                         }
+                    } catch (_: ReobserveAfterTakeover) {
+                        attempt = 0
+                        continue
                     } finally { screen.control.end() }
                     if (done) break
                 }
@@ -234,6 +239,9 @@ object VirtualSearch {
                         }
                         else -> reason = "已点击搜索入口，未读到搜索输入框。"
                     }
+                } catch (_: ReobserveAfterTakeover) {
+                    attempts = 0
+                    continue
                 } finally { screen.control.end() }
             }
             Outcome(reason, false)

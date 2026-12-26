@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.github.kirer.agent.accessibility.AgentAccessibilityService
 import com.github.kirer.agent.execution.VirtualDisplaySession
 import com.github.kirer.agent.execution.SecureWindow
+import com.github.kirer.agent.execution.ReobserveAfterTakeover
 import com.github.kirer.agent.execution.StepInvalid
 import com.github.kirer.agent.orchestrator.Outcome
 import com.github.kirer.agent.model.PiiRedactor
@@ -125,6 +126,9 @@ object BrowserSearch {
                     }
                     val source = if (generation > 0) "接管后当前网页" else if (web) target else name
                     return Outcome("$source · 页面摘录\n" + PiiRedactor.redact(body).text, true)
+                } catch (_: ReobserveAfterTakeover) {
+                    attempt = -1
+                    continue
                 } finally { screen.control.end() }
             }
             screen.control.begin()

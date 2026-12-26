@@ -9,6 +9,7 @@ import com.github.kirer.agent.runtime.ScreenOff
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+internal class ReobserveAfterTakeover : Exception()
 internal class StepInvalid : IllegalStateException("操作未获批准或目标已变化")
 
 internal data class DisplayStep(val action: Int, val control: String, val fingerprint: String, val input: String?) {
@@ -30,8 +31,9 @@ internal data class DisplayStep(val action: Int, val control: String, val finger
         perform: (Int, String?) -> Boolean,
     ): Boolean {
         currentCoroutineContext().ensureActive()
-        if (!authorize(this) || awaitTakeover() || current() != this) throw StepInvalid()
-        if (!authorizedNow()) throw StepInvalid()
+        if (!authorize(this)) throw StepInvalid()
+        if (awaitTakeover()) throw ReobserveAfterTakeover()
+        if (current() != this || !authorizedNow()) throw StepInvalid()
         if (!interactive()) throw ScreenOff()
         currentCoroutineContext().ensureActive()
         return perform(action, input)

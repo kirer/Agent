@@ -125,11 +125,12 @@ class VirtualDisplayAccessTest {
         assertFalse(access.authorize(app) { error("revoked app must not prompt") })
     }
 
-    @Test fun newPromptDuringApprovalDiscardsUnchangedClick() = runBlocking {
+    @Test fun handBackRequiresFreshApprovalEvenForUnchangedClick() = runBlocking {
         for (prompt in listOf("请登录", "确认支付")) {
             val control = ScreenControl()
             val step = DisplayStep(Node.ACTION_CLICK, "搜索", "same-target", null)
             var visible = listOf("搜索")
+            var approvals = 0
             var sent = false
             control.begin()
             try {
@@ -137,7 +138,7 @@ class VirtualDisplayAccessTest {
                 val result = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                     runCatching {
                         step.dispatch(
-                            authorize = { visible = visible + prompt; true },
+                            authorize = { approvals++; visible = visible + prompt; true },
                             awaitTakeover = { control.awaitTakeover(visible) },
                             current = { step },
                             authorizedNow = { true },
@@ -148,8 +149,24 @@ class VirtualDisplayAccessTest {
                 assertFalse(sent)
                 assertTrue(control.manual.value)
                 control.handBack()
-                assertTrue(result.await().exceptionOrNull() is StepInvalid)
+                assertTrue(result.await().exceptionOrNull() is ReobserveAfterTakeover)
                 assertFalse(sent)
+            } finally {
+                control.end()
+            }
+            control.begin()
+            try {
+                visible = listOf("搜索")
+                val fresh = step.copy()
+                assertTrue(fresh.dispatch(
+                    authorize = { approvals++; true },
+                    awaitTakeover = { control.awaitTakeover(visible) },
+                    current = { fresh },
+                    authorizedNow = { true },
+                    interactive = { true },
+                ) { _, _ -> sent = true; true })
+                assertEquals(2, approvals)
+                assertTrue(sent)
             } finally {
                 control.close()
                 control.end()
