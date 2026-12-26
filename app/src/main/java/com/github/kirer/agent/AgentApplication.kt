@@ -32,6 +32,7 @@ class AppContainer(context: Context) {
         repository,
         resourceLockManager,
         assistant = OrchestratorAgent(context.applicationContext, repository, settings, modelGateway, resourceLockManager),
+        context = context.applicationContext,
         foregroundChange = { active ->
             if (active) AgentForegroundService.start(context.applicationContext)
             else AgentForegroundService.stop()

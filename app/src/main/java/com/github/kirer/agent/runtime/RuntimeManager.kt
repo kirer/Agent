@@ -1,5 +1,6 @@
 package com.github.kirer.agent.runtime
 
+import android.content.Context
 import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.orchestrator.*
 import kotlinx.coroutines.CoroutineStart
@@ -21,6 +22,7 @@ class RuntimeManager(
     private val repository: AgentRepository,
     private val lockManager: ResourceLockManager = ResourceLockManager(),
     private val assistant: OrchestratorAgent,
+    private val context: Context,
     private val foregroundChange: ((Boolean) -> Unit)? = null,
 ) {
     private val runningJobs = ConcurrentHashMap<String, Job>()
@@ -114,12 +116,16 @@ class RuntimeManager(
             if (!repository.transition(jobId, setOf(TaskStatus.QUEUED, TaskStatus.PAUSED_BY_USER,
                     TaskStatus.CHECKPOINTED, TaskStatus.RECOVERING), TaskStatus.RUNNING, "正在处理…")) return@launch
             val result = try {
-                withTimeoutOrNull(900000) {
-                    TaskIdleTimeout(android.os.SystemClock::elapsedRealtime).run {
-                        assistant.execute(jobId, task.goal, approved)
+                whileScreenOn(context::observeScreenOff) {
+                    withTimeoutOrNull(900000) {
+                        TaskIdleTimeout(android.os.SystemClock::elapsedRealtime).run {
+                            assistant.execute(jobId, task.goal, approved)
+                        }
                     }
-                }
-                    ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
+                } ?: if (repository.getTask(jobId)?.status == TaskStatus.WAITING_USER) return@launch else AssistantResult("任务超时，请稍后重试。", false)
+            } catch (e: ScreenOff) {
+                repository.transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, e.message.orEmpty())
+                return@launch
             } catch (_: BudgetReached) {
                 repository.transition(jobId, setOf(TaskStatus.RUNNING), TaskStatus.PAUSED_BY_USER, "当日模型预算已用完，请调整预算或明天继续。")
                 return@launch
