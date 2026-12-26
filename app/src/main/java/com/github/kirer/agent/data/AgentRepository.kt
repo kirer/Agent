@@ -368,6 +368,11 @@ class AgentRepository(private val database: AgentDatabase) {
             if (original.dispatchState !in setOf(DispatchState.DISPATCHED_UNKNOWN, DispatchState.ABORTED))
                 return@withTransaction false
             approvalDao.upsertAction(updated)
+            // Close the reconcile card so its buttons no longer look active.
+            sessionDao.getItem("reconcile-${original.actionId}")?.let {
+                val detail = updated.resultDetail ?: "已核对"
+                sessionDao.upsert(it.copy(type = SessionItemType.ASSISTANT_MESSAGE, payloadJson = SessionPayloads.message(detail)))
+            }
             true
         }
 
