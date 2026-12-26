@@ -196,3 +196,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M21 规划与虚拟屏稳定性、模型目录
 
 见[需求](phases/M21-reliability/REQUIREMENTS.md)和[设计](phases/M21-reliability/DESIGN.md)。
+
+## M22 权限整合
+
+见[设计](phases/M22-permissions/DESIGN.md)。

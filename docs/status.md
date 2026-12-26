@@ -1,5 +1,9 @@
 # 当前状态
 
+M22 权限整合已安装。见[交接](phases/M22-permissions/HANDOFF.md)。
+
+## M21 历史状态
+
 M21 规划、虚拟屏隔离与模型目录 4582341 已安装。见[验收](phases/M21-reliability/ACCEPTANCE.md)和[交接](phases/M21-reliability/HANDOFF.md)。
 
 ## M20 历史状态

@@ -79,3 +79,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M21 可靠性
 
 计划解析、跨屏检查及模型服务见[实现](phases/M21-reliability/IMPLEMENTATION.md)和[验收](phases/M21-reliability/ACCEPTANCE.md)。
+
+## M22 权限整合
+
+见[实现](phases/M22-permissions/IMPLEMENTATION.md)与[验收](phases/M22-permissions/ACCEPTANCE.md)。
