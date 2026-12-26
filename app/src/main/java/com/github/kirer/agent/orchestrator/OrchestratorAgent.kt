@@ -73,6 +73,8 @@ class OrchestratorAgent(
     private val graph = GraphRunner()
     private val learnLock = Mutex()
     private val modelBackoff = ReconnectBackoff()
+    private val budgetLock = Any()
+    private var budgetReserved = 0
 
     // Snapshot of the model config taken when the task started; every model call in this
     // task uses it so a settings change mid-task cannot redirect approved data elsewhere.
@@ -104,7 +106,14 @@ class OrchestratorAgent(
             set(java.util.Calendar.SECOND, 0)
             set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
-        if (repository.tokensSince(since) >= settings.dailyTokens) throw BudgetReached()
+        // Serialise the budget check and reserve a conservative amount before calling the model
+        // so concurrent requests cannot all pass the same check.
+        val reservation = 1400
+        val used = repository.tokensSince(since)
+        synchronized(budgetLock) {
+            if (used + budgetReserved >= settings.dailyTokens) throw BudgetReached()
+            budgetReserved += reservation
+        }
         // Redact before truncating so a cut through a secret cannot leave an unrecognised fragment.
         val cleaned = PiiRedactor.redact(input).let { it.copy(text = it.text.take(3500)) }
         val observation = PiiRedactor.redact(data).let { it.copy(text = it.text.take(5500)) }
@@ -115,7 +124,11 @@ class OrchestratorAgent(
             emptyList(), null, TokenBudget(12000, 1400, 8), PiiRedactionPolicy(true),
             configSnapshot = taskConfigs[job],
         )
-        val reply = completeWithBackoff(request)
+        val reply = try {
+            completeWithBackoff(request)
+        } finally {
+            synchronized(budgetLock) { budgetReserved = (budgetReserved - reservation).coerceAtLeast(0) }
+        }
         repository.recordModelCall(ModelCallEntity(
             UUID.randomUUID().toString(), job, ModelTier.PLANNER, reply.modelId, reply.inputTokens,
             reply.outputTokens, System.currentTimeMillis() - started, 0.0,
