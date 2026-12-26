@@ -150,3 +150,9 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 文件：`data/settings/AppSettings.kt`（ChatTextSize）、`ui/session/SingleSessionScreen.kt`（LocalChatFontSize）、`ui/settings/SettingsPages.kt`、`SettingsActivity.kt`、`MainActivity.kt`、`ChatTextSizeTest.kt`
 - 内容：设置里可调「主题与字号」8–32、默认 16；先应用系统非线性缩放再乘比例；越界拒绝。
 - 验收：109 项单测（+2）0 失败。
+
+## T18 熄屏即停（2026-12-27）
+
+- 文件：`runtime/ScreenOff.kt`（新）、`runtime/RuntimeManager.kt`、`AgentApplication.kt`、`ScreenOffTest.kt`（新）
+- 内容：新增 ACTION_SCREEN_OFF 广播监听 + isInteractive 初查；熄屏取消运行中任务，任务卡显示「屏幕已关闭，任务已自动结束。」
+- 验收：113 项单测（+4）0 失败。未真机验。
