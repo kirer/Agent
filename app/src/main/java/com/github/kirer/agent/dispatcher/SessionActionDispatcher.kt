@@ -6,6 +6,7 @@ import com.github.kirer.agent.data.AgentRepository
 import com.github.kirer.agent.data.SelectionOption
 import com.github.kirer.agent.data.local.MemoryEntity
 import com.github.kirer.agent.diagnostics.DoctorChecker
+import com.github.kirer.agent.diagnostics.ExportResult
 import com.github.kirer.agent.diagnostics.RedactedBundleExporter
 import com.github.kirer.agent.domain.MemoryLayer
 import com.github.kirer.agent.domain.TaskStatus
@@ -512,11 +513,13 @@ class SessionActionDispatcher(
     }
 
     private suspend fun handleExportCommand() {
-        val result = RedactedBundleExporter.export(context, repository)
-        repository.appendControlCard(
-            "EXPORT",
-            "诊断导出",
-            listOf("文件: ${result.fileName}", "大小: ${result.bytes} 字节", "已脱敏，不含消息正文、回复文本、token 或凭据"),
-        )
+        when (val result = RedactedBundleExporter.export(context, repository)) {
+            is ExportResult.Success -> repository.appendControlCard(
+                "EXPORT",
+                "诊断导出",
+                listOf("文件: ${result.fileName}", "大小: ${result.bytes} 字节", "已脱敏，不含消息正文、回复文本、token 或凭据"),
+            )
+            is ExportResult.Failure -> repository.appendControlCard("EXPORT", "诊断导出失败", listOf(result.reason))
+        }
     }
 }
