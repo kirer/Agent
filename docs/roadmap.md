@@ -208,3 +208,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M24 应用列表菜单
 
 见[设计](phases/M24-access-menu/DESIGN.md)。
+
+## M25 应用搜索与 dsh-Go 借鉴
+
+应用搜索（指定应用公开查询，ADR-0025）与 dsh-Go 借鉴项（虚拟屏严格 flags 与按版本兼容、安全守卫、重连退避、三档应用名单、每步确认审批卡、空闲超时、熄屏即停、TakeoverDecider 接管、job_traces、资源锁调度器、对话字号、技能失败停用，以及多轮审查修复的隐私/一致性/竞态问题）。见[验收](phases/M25-app-search/ACCEPTANCE-dsh-go-borrow.md)与[分析](research/dsh-go-analysis.md)。
