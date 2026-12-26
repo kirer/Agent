@@ -71,3 +71,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M19 会话交互与技能复用
 
 主界面、模型迁移和自动技能见 [实现](phases/M19-assistant/IMPLEMENTATION.md) 和 [真机与模拟器验收](phases/M19-assistant/ACCEPTANCE.md)。
+
+## M20 导航
+
+移除加号、任务树、小窗接管与设置管理见[实现](phases/M20-navigation/IMPLEMENTATION.md)及[验收](phases/M20-navigation/ACCEPTANCE.md)。

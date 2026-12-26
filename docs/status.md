@@ -1,5 +1,9 @@
 # 当前状态
 
+M20 分层导航 b286d3f 已安装到小米 10。见[验收](phases/M20-navigation/ACCEPTANCE.md)与[交接](phases/M20-navigation/HANDOFF.md)。
+
+## M19 历史状态
+
 M19 单会话交互、动态清单和低风险技能复用已提交 6f03042。真机已更新，66 项单测通过。见 [验收](phases/M19-assistant/ACCEPTANCE.md) 与 [交接](phases/M19-assistant/HANDOFF.md)。
 
 ## M18 历史状态

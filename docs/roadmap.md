@@ -188,3 +188,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M19 会话交互与技能复用
 
 见 [需求](phases/M19-assistant/REQUIREMENTS.md) 与 [设计](phases/M19-assistant/DESIGN.md)。
+
+## M20 单会话、任务详情及设置子页
+
+见[需求](phases/M20-navigation/REQUIREMENTS.md)与[设计](phases/M20-navigation/DESIGN.md)。
