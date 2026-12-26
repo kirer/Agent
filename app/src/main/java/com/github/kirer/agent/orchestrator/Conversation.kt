@@ -16,15 +16,22 @@ internal object Conversation {
         it.status == TaskStatus.FAILED || it.status == TaskStatus.SUCCEEDED
     }
 
-    fun original(turns: List<TaskEntity>) = turns.firstOrNull { !isRetry(it.goal) }
+    fun original(turns: List<TaskEntity>): TaskEntity? {
+        for (turn in turns) {
+            if (retryTarget(turn) == null) return null
+            if (!isRetry(turn.goal)) return turn
+        }
+        return null
+    }
 
     suspend fun retryCheckpoint(
         turns: List<TaskEntity>,
         latest: suspend (String) -> TaskCheckpointEntity?,
     ): TaskCheckpointEntity? {
+        val original = original(turns) ?: return null
         for (turn in turns) {
             latest(turn.jobId)?.takeIf { it.step == 20 }?.let { return it }
-            if (!isRetry(turn.goal)) break
+            if (turn === original) break
         }
         return null
     }

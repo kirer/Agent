@@ -41,6 +41,17 @@ class ConversationTest {
         }
     }
 
+    @Test fun retryRejectsBlockedIntermediateOrOriginalBeforeReadingAnyPlan() = runBlocking {
+        val retry = failed.copy(jobId = "latest", goal = "重试", status = TaskStatus.SUCCEEDED)
+        for (status in TaskStatus.entries - setOf(TaskStatus.FAILED, TaskStatus.SUCCEEDED)) {
+            val blocked = failed.copy(jobId = "blocked", status = status)
+            for (history in listOf(listOf(retry, blocked.copy(goal = "retry"), failed), listOf(retry, blocked))) {
+                assertNull(Conversation.retryCheckpoint(history) { error("Unexpected checkpoint read for $it") })
+                assertNull(Conversation.original(history))
+            }
+        }
+    }
+
     @Test fun retryCheckpointStopsAtOriginalAndPrefersNewestPlan() = runBlocking {
         val retry = failed.copy(jobId = "retry-1", goal = "重试")
         val older = failed.copy(jobId = "older")
