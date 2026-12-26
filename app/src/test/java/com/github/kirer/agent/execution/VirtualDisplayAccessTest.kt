@@ -7,6 +7,8 @@ import com.github.kirer.agent.policy.ApprovalSource
 import com.github.kirer.agent.policy.DisplayClicks
 import com.github.kirer.agent.policy.PolicyDecision
 import com.github.kirer.agent.runtime.ScreenOff
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -54,6 +56,40 @@ class VirtualDisplayAccessTest {
         assertFalse(dispatched(app))
         rules = rules.withRule(app, AppRule.NORMAL)
         assertTrue(dispatched(app))
+    }
+
+    @Test fun cancelledTaskBlocksApprovedGesture() = checkGesture(cancelTask = true)
+
+    @Test fun nonInteractiveScreenBlocksGestureBeforeBroadcast() = checkGesture(screenOff = true)
+
+    @Test fun liveTaskDispatchesApprovedGesture() = checkGesture()
+
+    private fun checkGesture(cancelTask: Boolean = false, screenOff: Boolean = false) = runBlocking {
+        rules = rules.withRule(app, AppRule.CONFIRM)
+        val task = Job()
+        val control = ScreenControl(task = task)
+        var interactive = true
+        var sent = 0
+        control.take()
+        try {
+            val result = runCatching {
+                control.send {
+                    access.dispatch(app, {
+                        if (cancelTask) task.cancel()
+                        if (screenOff) interactive = false
+                        true
+                    }) {
+                        control.dispatchGesture({ interactive }) { sent++; true }
+                    }
+                }
+            }
+            assertEquals(if (cancelTask || screenOff) 0 else 1, sent)
+            if (cancelTask) assertTrue(result.exceptionOrNull() is CancellationException)
+            else assertEquals(!screenOff, result.getOrThrow())
+        } finally {
+            control.close()
+            task.cancel()
+        }
     }
 
     @Test fun onlyMatchingCardResumesOneStep() = runBlocking {

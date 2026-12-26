@@ -24,6 +24,7 @@ import com.github.kirer.agent.runtime.ScreenRoute
 import com.github.kirer.agent.runtime.TaskIdleTimeout
 import com.github.kirer.agent.runtime.recordTaskActivity
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -73,7 +74,7 @@ class VirtualDisplaySession(
     companion object {
         internal suspend fun forTask(context: Context, jobId: String) = VirtualDisplaySession(
             context, captureFrames = false, accessibleDisplay = true, owner = jobId,
-            control = ScreenControl(currentCoroutineContext()[TaskIdleTimeout]),
+            control = currentCoroutineContext().let { ScreenControl(it[TaskIdleTimeout], it.job) },
         )
 
         val active = kotlinx.coroutines.flow.MutableStateFlow<VirtualDisplaySession?>(null)
@@ -98,6 +99,8 @@ class VirtualDisplaySession(
 
     @Volatile private var target: String? = null
     private val settings get() = (context.applicationContext as com.github.kirer.agent.AgentApplication).container.settings
+
+    private fun interactive() = context.getSystemService(PowerManager::class.java)?.isInteractive == true
 
     private fun locked(): Boolean {
         val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return true
@@ -161,9 +164,7 @@ class VirtualDisplaySession(
             displayId == id && target == pkg && active.value === this &&
                 if (pkg == context.packageName || approved) eligible()
                 else access.permitted(pkg) == PolicyDecision.ALLOW
-        }, interactive = {
-            context.getSystemService(PowerManager::class.java)?.isInteractive == true
-        }, perform = node::executeStep)
+        }, interactive = ::interactive, perform = node::executeStep)
     }
 
     // A prompt can appear outside the approved node without changing its fingerprint.
@@ -245,9 +246,11 @@ class VirtualDisplaySession(
                 runCatching {
                     val command = action.joinToString(" ")
                     access.dispatch(pkg, { approveStep(pkg, id, "手势 $command", command) }) {
-                        check(displayId == id && target == pkg && active.value === this@VirtualDisplaySession && control.manual.value)
-                        ShizukuBridge.runShellCommand(listOf("input", "touchscreen", "-d", id.toString()) + action)
-                            .startsWith("exit=0 ")
+                        check(displayId == id && target == pkg && active.value === this@VirtualDisplaySession)
+                        control.dispatchGesture(::interactive) {
+                            ShizukuBridge.runShellCommand(listOf("input", "touchscreen", "-d", id.toString()) + action)
+                                .startsWith("exit=0 ")
+                        }
                     }
                 }.getOrDefault(false)
             }

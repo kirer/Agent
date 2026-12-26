@@ -5,21 +5,26 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** One lock covers a whole observe/act cycle, never just the final click. */
-class ScreenControl internal constructor(private val idle: TaskIdleTimeout? = null) {
+class ScreenControl internal constructor(
+    private val idle: TaskIdleTimeout? = null,
+    private val task: Job? = null,
+) {
     private val gate = Mutex()
     // Non-null until end(), even while the current frame is paused for hand-back.
     private var cycle: CompletableDeferred<Unit>? = null
     private val input = Mutex()
-    private val gestures = CoroutineScope(SupervisorJob() + Dispatchers.IO + (idle ?: EmptyCoroutineContext))
+    private val gestures = CoroutineScope(SupervisorJob(task) + Dispatchers.IO + (idle ?: EmptyCoroutineContext))
     val help = MutableStateFlow("")
     val manual = MutableStateFlow(false)
     var generation = 0
@@ -92,6 +97,9 @@ class ScreenControl internal constructor(private val idle: TaskIdleTimeout? = nu
         gesture.invokeOnCompletion { input.unlock() }
         return gesture.await()
     }
+
+    internal fun dispatchGesture(interactive: () -> Boolean, dispatch: () -> Boolean): Boolean =
+        interactive() && manual.value && task?.isActive == true && gestures.isActive && dispatch()
 
     suspend fun begin() {
         gate.lock()
