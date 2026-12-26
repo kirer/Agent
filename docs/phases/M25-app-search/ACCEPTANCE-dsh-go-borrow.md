@@ -144,3 +144,9 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 文件：`ui/settings/AppAccessPage.kt`
 - T10 已接入每步确认审批卡，设置页文案仍说「尚未接入逐步审批」，改为「每步自动操作前，请在会话中的审批卡片上确认。」
 - 验收：107 项单测通过。
+
+## T17 对话字号设置（2026-12-27）
+
+- 文件：`data/settings/AppSettings.kt`（ChatTextSize）、`ui/session/SingleSessionScreen.kt`（LocalChatFontSize）、`ui/settings/SettingsPages.kt`、`SettingsActivity.kt`、`MainActivity.kt`、`ChatTextSizeTest.kt`
+- 内容：设置里可调「主题与字号」8–32、默认 16；先应用系统非线性缩放再乘比例；越界拒绝。
+- 验收：109 项单测（+2）0 失败。
