@@ -103,6 +103,12 @@ Android 12 / API 31，已解锁。设备 base.apk 与本地 app-debug.apk 的 SH
 - 内容：`job_traces` 表之前从未被写入（`appendJobTrace` 无调用方）。现普通步骤与 WRITE 分支都写一条：只记操作类型固定摘要（处理文本/查询信息/操作应用/安排提醒/写入外部服务）+ 开始/跳过状态，**不含屏幕原文、输入参数**；TTL 24h。
 - 验收：105 项单测（+1）0 失败。未真机 Room 读写验证。
 
+## T14 资源锁调度器接上（2026-12-27，Codex 提交 1374c5a）
+
+- 文件：`scheduler/ResourceLockManager.kt`、`orchestrator/OrchestratorAgent.kt`、`runtime/VirtualSearch.kt`、`AgentApplication.kt`、`ResourceLockManagerTest.kt`
+- 内容：`tryAcquire`/`readyDependents` 之前没人调用 → 整个资源锁是死代码。现在 VirtualSearch 的私有 Mutex 换成 `ResourceLockManager`（`GUI_FOREGROUND`）；抢不到锁的任务进入 `WAITING_RESOURCE`，释放后 `readyDependents` FIFO 唤醒。
+- 验收：107 项单测（+2）0 失败。
+
 ## 还不完成
 
 - 小米 10 未验证 gesture 和完整搜索，IME 隐藏策略写入受系统限制。API 37 未验证派发和 IME。
