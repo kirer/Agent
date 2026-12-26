@@ -1,5 +1,7 @@
 package com.github.kirer.agent.model
 
+import com.github.kirer.agent.data.settings.ModelProviderConfig
+
 enum class ModelTier {
     FAST,
     PLANNER,
@@ -41,6 +43,7 @@ data class ModelRequest(
     val step: Int = 0,
     val checkpointSummary: String? = null,
     val imageDataUrls: List<String> = emptyList(),
+    val configSnapshot: ModelProviderConfig? = null,
 )
 
 data class ModelResponse(

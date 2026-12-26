@@ -15,7 +15,7 @@ class OpenAiCompatibleModelGateway(
     private val fallback: ModelGateway = FakeModelGateway(),
 ) : ModelGateway {
     override suspend fun complete(request: ModelRequest): ModelResponse {
-        val config = configProvider()
+        val config = request.configSnapshot ?: configProvider()
         if (!config.useRealProvider) return fallback.complete(request)
         return withContext(Dispatchers.IO) {
             requestCompletion(config, request)

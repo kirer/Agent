@@ -32,6 +32,18 @@ class ReliabilityTest {
         assertEquals("请使用 HTTPS 模型地址", chat?.message)
         assertEquals("请使用 HTTPS 模型地址", catalog?.message)
     }
+    @Test fun modelRequestSnapshotOverridesChangedProvider() {
+        // The provider returns a different (http) config; the snapshot is https and must win.
+        val changed = ModelProviderConfig("http://127.0.0.1:1/v1", "test", AppSettings.DEFAULT_MODEL, false, true)
+        val snapshot = ModelProviderConfig("https://example.invalid/v1", "snap", AppSettings.DEFAULT_MODEL, false, true)
+        val gateway = OpenAiCompatibleModelGateway({ changed })
+        val request = ModelRequest(null, ModelTier.FAST, "", "", emptyList(), emptyList(), null,
+            TokenBudget(1, 1, 1), PiiRedactionPolicy(), configSnapshot = snapshot)
+        val err = runBlocking { runCatching { gateway.complete(request) }.exceptionOrNull() }
+        // It must not fail the https check (it would if it used the changed http provider).
+        assertNotEquals("请使用 HTTPS 模型地址", err?.message)
+    }
+
     private fun parse(raw: String) = Plan.parse(PlannerReply.decode(raw).getJSONArray("steps"), emptyList(), emptySet())
     @Test fun explicitBrowserReading() {
         assertEquals(listOf("https://example.com"), WebPage.links("Use virtual screen browser to read https://example.com and summarize in Chinese"))
