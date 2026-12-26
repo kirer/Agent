@@ -83,3 +83,7 @@ M14 键盘避让 e29294f 见 [真机回归](phases/M14-interface/ACCEPTANCE.md)�
 ## M22 权限整合
 
 见[实现](phases/M22-permissions/IMPLEMENTATION.md)与[验收](phases/M22-permissions/ACCEPTANCE.md)。
+
+## M23 应用访问权限
+
+见[实现](phases/M23-app-access/IMPLEMENTATION.md)和[验收](phases/M23-app-access/ACCEPTANCE.md)。

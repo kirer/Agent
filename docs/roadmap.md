@@ -200,3 +200,7 @@ M0 ──> M1 ──> M2 ──> M3 ──> M5 ──> M6
 ## M22 权限整合
 
 见[设计](phases/M22-permissions/DESIGN.md)。
+
+## M23 应用访问权限
+
+见[设计](phases/M23-app-access/DESIGN.md)。
