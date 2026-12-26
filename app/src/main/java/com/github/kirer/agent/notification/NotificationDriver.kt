@@ -19,13 +19,15 @@ class NotificationDriver(private val context: Context, private val settings: App
 
     private val selection = NotificationSelection(android.os.SystemClock::elapsedRealtime)
 
-    fun listCandidates(): List<NotificationSummary> =
-        selection.publish(AgentNotificationListenerService.snapshot(allowedPackages()).mapNotNull { item ->
-            runCatching { item.toCandidate(includeBodyHash = false) }.getOrNull()
-        })
+    internal fun listCandidates(): NotificationSnapshot<NotificationSummary> {
+        val snapshot = AgentNotificationListenerService.snapshot(allowedPackages()) {
+            it.toCandidate(includeBodyHash = false)
+        }
+        return NotificationSnapshot(selection.publish(snapshot.items), snapshot.status)
+    }
 
     fun candidateById(id: String): NotificationCandidate? = selection.resolve(id) { key ->
-        val item = AgentNotificationListenerService.snapshot(allowedPackages(), key).singleOrNull()
+        val item = AgentNotificationListenerService.snapshot(allowedPackages(), key) { it }.items.singleOrNull()
         runCatching { item?.toCandidate() }.getOrNull()
     }
 
@@ -34,7 +36,7 @@ class NotificationDriver(private val context: Context, private val settings: App
         val actionIndex = action.actionIndex ?: return DispatchOutcome.Aborted("缺少动作索引")
         val pkg = action.packageName?.takeIf { it in allowedPackages() }
             ?: return DispatchOutcome.Aborted("目标应用未授权")
-        val snapshot = AgentNotificationListenerService.snapshot(setOf(pkg), key).singleOrNull()
+        val snapshot = AgentNotificationListenerService.snapshot(setOf(pkg), key) { it }.items.singleOrNull()
             ?: return DispatchOutcome.Aborted("目标通知已不存在或无法确认")
         val candidate = runCatching { snapshot.toCandidate() }.getOrNull()
             ?: return DispatchOutcome.Aborted("无法读取通知身份")

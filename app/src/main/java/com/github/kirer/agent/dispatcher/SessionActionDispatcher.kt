@@ -19,6 +19,7 @@ import com.github.kirer.agent.execution.ActionExpectation
 import com.github.kirer.agent.execution.CapabilityProbe
 import com.github.kirer.agent.execution.InspectRequest
 import com.github.kirer.agent.notification.NotificationDriver
+import com.github.kirer.agent.notification.NotificationReadStatus
 import com.github.kirer.agent.orchestrator.SlashCommand
 import com.github.kirer.agent.orchestrator.SlashCommandParser
 import com.github.kirer.agent.policy.ApprovalManager
@@ -194,11 +195,12 @@ class SessionActionDispatcher(
     }
 
     private suspend fun handleNotificationsCommand() {
-        val candidates = notificationDriver.listCandidates()
-        val lines = if (candidates.isEmpty()) {
-            listOf("没有可用的活动通知。请检查应用授权和通知监听权限。")
-        } else {
-            candidates.map { candidate ->
+        val snapshot = notificationDriver.listCandidates()
+        val lines = when {
+            snapshot.status == NotificationReadStatus.DISCONNECTED -> listOf("通知监听未连接，请检查通知监听权限。")
+            snapshot.status == NotificationReadStatus.FAILED -> listOf("读取活动通知失败，请稍后重试。")
+            snapshot.items.isEmpty() -> listOf("已授权应用中没有可用的活动通知。")
+            else -> snapshot.items.map { candidate ->
                 val remoteInput = if (candidate.replyable) "支持回复" else "仅手动回复"
                 "${candidate.id} · ${candidate.packageName} · $remoteInput"
             } + "2 分钟内发送 /reply <候选ID> <回复文本>，刷新列表后旧 ID 失效。"

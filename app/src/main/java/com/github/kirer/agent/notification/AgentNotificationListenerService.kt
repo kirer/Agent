@@ -18,14 +18,19 @@ class AgentNotificationListenerService : NotificationListenerService() {
         var connected: Boolean = false
             private set
 
-        internal fun snapshot(packages: Set<String>, key: String? = null): List<StatusBarNotification> {
-            return runCatching {
-                instance?.activeNotifications.orEmpty().filter { item ->
-                    (key == null || item.key == key) && acceptsNotification(item.packageName, packages) {
-                        !item.notification.actions.isNullOrEmpty()
-                    }
+        internal fun <T : Any> snapshot(
+            packages: Set<String>,
+            key: String? = null,
+            parse: (StatusBarNotification) -> T,
+        ): NotificationSnapshot<T> {
+            val read = instance?.let { listener -> { listener.activeNotifications } }
+            return readNotifications(read) { item ->
+                if (key != null && item.key != key) return@readNotifications null
+                val accepted = acceptsNotification(item.packageName, packages) {
+                    !item.notification.actions.isNullOrEmpty()
                 }
-            }.getOrDefault(emptyList())
+                if (accepted) parse(item) else null
+            }
         }
     }
 
