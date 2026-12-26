@@ -105,8 +105,9 @@ class OrchestratorAgent(
             set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
         if (repository.tokensSince(since) >= settings.dailyTokens) throw BudgetReached()
-        val cleaned = PiiRedactor.redact(input.take(3500))
-        val observation = PiiRedactor.redact(data.take(5500))
+        // Redact before truncating so a cut through a secret cannot leave an unrecognised fragment.
+        val cleaned = PiiRedactor.redact(input).let { it.copy(text = it.text.take(3500)) }
+        val observation = PiiRedactor.redact(data).let { it.copy(text = it.text.take(5500)) }
         val started = System.currentTimeMillis()
         val request = ModelRequest(
             job, ModelTier.PLANNER, prompt + "\n面向用户的正文使用简洁纯文本，不用 Markdown 标记。", cleaned.text,

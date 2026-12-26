@@ -12,8 +12,12 @@ object PiiRedactor {
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("""(?<!\d)1[3-9]\d{9}(?!\d)""") to "<PHONE_REDACTED>",
         Regex("""[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}""") to "<EMAIL_REDACTED>",
-        Regex("""(?i)(验证码|校验码|OTP)\s*[:：]?\s*\d{4,8}""") to "<OTP_REDACTED>",
-        Regex("""(?i)(密码|口令|password|passwd)\s*[:：=]\s*\S+""") to "<PASSWORD_REDACTED>",
+        // OTP / verification codes: Chinese and English labels, with optional 为/是/:/：/= separators.
+        Regex("""(?i)(验证码|校验码|OTP|verification\s*code)\s*(?:为|是|[:：=])?\s*\d{4,8}""") to "<OTP_REDACTED>",
+        // Passwords: Chinese and English labels, including 是/为 separators.
+        Regex("""(?i)(密码|口令|password|passwd)\s*(?:是|为|[:：=])?\s*\S+""") to "<PASSWORD_REDACTED>",
+        // API keys and similar credentials: label = value forms.
+        Regex("""(?i)(api[_-]?key|secret|token|access[_-]?key)\s*(?:是|为|[:：=])\s*\S+""") to "<SECRET_REDACTED>",
         Regex("""\b\d{17}[\dXx]\b""") to "<ID_REDACTED>",
         Regex("""\b\d{16,19}\b""") to "<BANK_CARD_REDACTED>",
         Regex("""(?i)Bearer\s+[A-Za-z0-9._\-]+""") to "Bearer <TOKEN_REDACTED>",
